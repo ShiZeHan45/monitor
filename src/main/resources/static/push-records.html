@@ -41,6 +41,9 @@
                     <a href="/operation-logs.html" class="block px-4 py-3 rounded-lg hover:bg-blue-800 flex items-center">
                         <i class="fa fa-history mr-3"></i>操作日志
                     </a>
+                    <a href="/push-recipients.html" class="block px-4 py-3 rounded-lg hover:bg-blue-800 flex items-center">
+                        <i class="fa fa-address-book mr-3"></i>推送人员维护
+                    </a>
                     <a href="/system-config.html" class="block px-4 py-3 rounded-lg hover:bg-blue-800 flex items-center">
                         <i class="fa fa-cog mr-3"></i>推送配置
                     </a>
@@ -73,7 +76,9 @@
                             </select>
                         </div>
                         <div class="relative">
-                            <input type="text" id="filterNotifyUser" placeholder="企微账号或手机号" class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 w-44">
+                            <select id="filterRecipient" aria-label="通知人员" class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                                <option value="">全部人员</option>
+                            </select>
                         </div>
                         <button onclick="loadRecords()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center">
                             <i class="fa fa-search mr-2"></i>查询
@@ -197,17 +202,40 @@
             }
         }
 
+        async function loadRecipientOptions() {
+            const select = document.getElementById('filterRecipient');
+            try {
+                const response = await fetch('/api/push-recipients', {cache: 'no-store'});
+                if (!response.ok) throw new Error(response.status);
+                const people = await response.json();
+                for (const person of people) {
+                    const duplicate = people.some(other => other.id !== person.id && other.name === person.name);
+                    const option = document.createElement('option');
+                    option.value = person.id;
+                    option.textContent = duplicate ? person.name + '（尾号 ' + person.mobile.slice(-4) + '）' : person.name;
+                    select.appendChild(option);
+                }
+            } catch (error) {
+                select.options[0].textContent = '人员目录加载失败';
+                select.disabled = true;
+            }
+        }
+
+        function notifyNames(record) {
+            return record.notifyNames?.join('、') || '-';
+        }
+
         async function loadRecords(page = 1) {
             const requestId = ++latestRequest;
             const date = document.getElementById('filterDate').value;
             const environment = document.getElementById('filterEnvironment').value;
             const notifyType = document.getElementById('filterNotifyType').value;
-            const notifyUser = document.getElementById('filterNotifyUser').value.trim();
+            const recipientId = document.getElementById('filterRecipient').value;
             const params = new URLSearchParams({page, size: 10});
             if (date) params.set('date', date);
             if (environment) params.set('environment', environment);
             if (notifyType) params.set('notifyType', notifyType);
-            if (notifyUser) params.set('notifyUser', notifyUser);
+            if (recipientId) params.set('recipientId', recipientId);
 
             try {
                 const response = await fetch(`/api/push-records?${params}`);
@@ -236,7 +264,7 @@
                             <td class="px-6 py-4 whitespace-nowrap">
                                 <span class="px-2 py-0.5 text-xs font-medium rounded-full ${notifyTypeClass}">${notifyTypeText || '未分类'}</span>
                             </td>
-                            <td class="px-6 py-4 text-sm text-gray-600 max-w-[180px] truncate" title="${escapeHtml(record.notifyUsers || '')}">${escapeHtml(record.notifyUsers || '-')}</td>
+                            <td class="px-6 py-4 text-sm text-gray-600 max-w-[180px] truncate" title="${escapeHtml(notifyNames(record))}">${escapeHtml(notifyNames(record))}</td>
                             <td class="px-6 py-4 whitespace-nowrap">
                                 <span class="px-2 py-0.5 text-xs font-medium rounded-full ${typeClass}">${escapeHtml(type)}</span>
                             </td>
@@ -283,7 +311,7 @@
             const nt = document.getElementById('detailNotifyType');
             nt.textContent = notifyTypeText;
             nt.className = `px-2 py-1 rounded text-sm ${notifyTypeClass}`;
-            document.getElementById('detailNotifyUsers').textContent = record.notifyUsers || '-';
+            document.getElementById('detailNotifyUsers').textContent = notifyNames(record);
             document.getElementById('detailType').textContent = record.msgType === 'ERROR' ? '异常' : record.msgType || '通知';
             document.getElementById('detailType').className = `px-2 py-1 bg-gray-100 rounded text-sm ${record.msgType === 'ERROR' ? 'bg-red-100 text-red-800' : 'bg-blue-100 text-blue-800'}`;
             document.getElementById('detailWebhook').textContent = record.sendWebhook || '-';
@@ -306,6 +334,7 @@
         }
 
         loadEnvironments();
+        loadRecipientOptions();
         loadRecords();
     </script>
 </body>

@@ -8,6 +8,7 @@ import com.szh.monitor.form.WechatMessage;
 import com.szh.monitor.service.MsgSendLogService;
 import com.szh.monitor.service.SendService;
 import com.szh.monitor.service.SystemConfigService;
+import com.szh.monitor.util.PushContactSnapshot;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -64,7 +65,8 @@ public class SendWechatService implements SendService {
         String notifyUsers = msgForm.getNotifyUsers() == null || msgForm.getNotifyUsers().isEmpty()
                 ? null : String.join(",", msgForm.getNotifyUsers());
         String content = appendDiagnosticLink(sendMessage.toString(), msgForm);
-        sendNewMsgAndStore(content,"text",webhook,msgForm.getEnvironmentName(),"SQL",notifyUsers);
+        sendNewMsgAndStore(content,"text",webhook,msgForm.getEnvironmentName(),"SQL",notifyUsers,
+                PushContactSnapshot.capture(msgForm.getNotifyContacts()));
     }
 
     private String appendDiagnosticLink(String content, MsgForm message) {
@@ -140,7 +142,7 @@ public class SendWechatService implements SendService {
     }
 
     private void sendNewMsgAndStore(String msg, String msgType, String webHook, String environmentName,
-                                    String notifyType, String notifyUsers) {
+                                    String notifyType, String notifyUsers, String notifyContactSnapshot) {
         MsgSendLog msgSendLog = new MsgSendLog();
         msgSendLog.setCreateTime(LocalDateTime.now());
         msgSendLog.setMsgType(msgType);
@@ -149,6 +151,7 @@ public class SendWechatService implements SendService {
         msgSendLog.setEnvironmentName(environmentName);
         msgSendLog.setNotifyType(notifyType);
         msgSendLog.setNotifyUsers(notifyUsers);
+        msgSendLog.setNotifyContactSnapshot(notifyContactSnapshot);
         sendMsgAndStore(msg, msgType, webHook, msgSendLog);
     }
 
@@ -208,7 +211,7 @@ public class SendWechatService implements SendService {
         if (webhook == null || webhook.isEmpty()) {
             webhook = baseConfig.getLogWechatWebhook();
         }
-        sendNewMsgAndStore(content,"markdown", webhook, environmentName, "LOG", null);
+        sendNewMsgAndStore(content,"markdown", webhook, environmentName, "LOG", null, null);
     }
 
     @Override
@@ -219,7 +222,7 @@ public class SendWechatService implements SendService {
                 webhook = baseConfig.getLogWechatWebhook();
             }
         }
-        sendNewMsgAndStore(content, "markdown", webhook, environmentName, "LOG", null);
+        sendNewMsgAndStore(content, "markdown", webhook, environmentName, "LOG", null, null);
     }
 
 

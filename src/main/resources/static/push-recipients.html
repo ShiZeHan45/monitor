@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow">
+    <title>推送人员维护</title>
+    <script src="/vendor/tailwind.js"></script>
+</head>
+<body class="bg-gray-50 text-gray-800 min-h-screen">
+    <nav class="bg-blue-900 text-white p-4">
+        <div class="max-w-4xl mx-auto flex flex-wrap items-center gap-5">
+            <a href="/">监控首页</a>
+            <a href="/sql-upload.html">SQL 文件维护</a>
+            <a href="/push-records.html">推送记录</a>
+            <span aria-current="page" class="font-semibold">推送人员维护</span>
+        </div>
+    </nav>
+    <main class="max-w-4xl mx-auto p-4 sm:p-6">
+        <h1 class="text-2xl font-bold">推送人员维护</h1>
+        <p class="text-sm text-gray-600 mt-2 mb-6">配置 SQL 预警时按名称选人，发送时按维护的手机号在企微群里 @。</p>
+        <form id="recipientForm" class="bg-white border border-gray-200 rounded-xl p-4 mb-5">
+            <h2 id="formTitle" class="font-semibold mb-4">新增人员</h2>
+            <div class="flex flex-wrap items-end gap-3">
+                <label class="block flex-1 min-w-40 text-sm">名称
+                    <input id="name" required maxlength="50" autocomplete="off" class="block w-full border border-gray-300 rounded-lg p-2 mt-1">
+                </label>
+                <label class="block flex-1 min-w-40 text-sm">手机号
+                    <input id="mobile" required type="tel" inputmode="numeric" maxlength="11" pattern="1[0-9]{10}" autocomplete="off" class="block w-full border border-gray-300 rounded-lg p-2 mt-1">
+                </label>
+                <button id="save" type="submit" class="rounded-lg bg-blue-700 hover:bg-blue-800 text-white px-4 py-2 disabled:opacity-60">保存</button>
+                <button id="cancel" type="button" hidden class="rounded-lg bg-gray-100 px-4 py-2">取消修改</button>
+            </div>
+        </form>
+        <p id="status" role="status" class="min-h-6 text-sm text-blue-800 mb-2"></p>
+        <div class="bg-white border border-gray-200 rounded-xl overflow-x-auto">
+            <table class="w-full text-sm text-left">
+                <thead class="bg-gray-100">
+                    <tr>
+                        <th scope="col" class="px-4 py-3">名称</th>
+                        <th scope="col" class="px-4 py-3">手机号</th>
+                        <th scope="col" class="px-4 py-3">操作</th>
+                    </tr>
+                </thead>
+                <tbody id="recipients"></tbody>
+            </table>
+        </div>
+    </main>
+<script>
+    const base = '/api/push-recipients';
+    const form = document.getElementById('recipientForm');
+    const nameField = document.getElementById('name');
+    const mobileField = document.getElementById('mobile');
+    const title = document.getElementById('formTitle');
+    const status = document.getElementById('status');
+    const save = document.getElementById('save');
+    const cancel = document.getElementById('cancel');
+    let editingId = null;
+    let busy = false;
+
+    function setEdit(person) {
+        editingId = person ? person.id : null;
+        title.textContent = person ? '编辑人员' : '新增人员';
+        nameField.value = person ? person.name : '';
+        mobileField.value = person ? person.mobile : '';
+        cancel.hidden = !person;
+        if (person) nameField.focus();
+    }
+
+    async function request(path, options = {}) {
+        const response = await fetch(base + path, {cache: 'no-store', ...options});
+        if (!response.ok) {
+            const details = await response.json().catch(() => ({}));
+            throw new Error(details.message || '操作失败，请刷新后重试');
+        }
+        return response.status === 204 ? null : response.json();
+    }
+
+    function makeButton(label, click, color) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'mr-4 hover:underline ' + color;
+        button.textContent = label;
+        button.addEventListener('click', click);
+        return button;
+    }
+
+    async function load() {
+        const tbody = document.getElementById('recipients');
+        const people = await request('');
+        const rows = people.map(person => {
+            const row = document.createElement('tr');
+            row.className = 'border-t border-gray-100';
+            for (const value of [person.name, person.mobile]) {
+                const cell = document.createElement('td');
+                cell.className = 'px-4 py-3 break-all';
+                cell.textContent = value;
+                row.appendChild(cell);
+            }
+            const actions = document.createElement('td');
+            actions.className = 'px-4 py-3 whitespace-nowrap';
+            actions.append(makeButton('编辑', () => { if (!busy) setEdit(person); }, 'text-blue-700'),
+                makeButton('删除', () => remove(person), 'text-red-700'));
+            row.appendChild(actions);
+            return row;
+        });
+        if (rows.length === 0) {
+            const row = document.createElement('tr');
+            const cell = document.createElement('td');
+            cell.colSpan = 3;
+            cell.className = 'p-5 text-center text-gray-500';
+            cell.textContent = '暂无推送人员';
+            row.appendChild(cell);
+            rows.push(row);
+        }
+        tbody.replaceChildren(...rows);
+    }
+
+    function setBusy(value) {
+        busy = value;
+        save.disabled = value;
+        cancel.disabled = value;
+    }
+
+    async function remove(person) {
+        if (busy || !confirm('确认删除「' + person.name + '」？历史推送记录不会被删除。')) return;
+        setBusy(true);
+        try {
+            await request('/' + person.id, {method: 'DELETE'});
+            if (editingId === person.id) setEdit(null);
+            await load();
+            status.textContent = '人员已删除';
+        } catch (error) {
+            status.textContent = error.message;
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (busy) return;
+        const name = nameField.value.trim();
+        const mobile = mobileField.value.trim();
+        if (!name || !/^1\d{10}$/.test(mobile)) {
+            status.textContent = '请填写名称和有效的 11 位手机号';
+            return;
+        }
+        setBusy(true);
+        try {
+            await request(editingId ? '/' + editingId : '', {
+                method: editingId ? 'PUT' : 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({name, mobile})
+            });
+            setEdit(null);
+            await load();
+            status.textContent = '已保存';
+        } catch (error) {
+            status.textContent = error.message;
+        } finally {
+            setBusy(false);
+        }
+    });
+    cancel.addEventListener('click', () => setEdit(null));
+    load().catch(error => { status.textContent = error.message; });
+</script>
+</body>
+</html>

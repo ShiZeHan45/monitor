@@ -16,7 +16,9 @@ final class SqliteSchemaMigration {
         try (Statement statement = connection.createStatement()) {
             addColumnIfMissing(statement, "msg_send_log", "notify_type");
             addColumnIfMissing(statement, "msg_send_log", "notify_users");
+            addColumnIfMissing(statement, "msg_send_log", "notify_contact_snapshot");
             addColumnIfMissing(statement, "sql_file_notify", "diagnostic_files");
+            addColumnIfMissing(statement, "sql_file_notify", "recipient_ids");
             // 历史记录按原有消息格式分类，不用当前的人员配置回填。
             statement.executeUpdate("UPDATE msg_send_log SET notify_type = "
                     + "CASE msg_type WHEN 'text' THEN 'SQL' WHEN 'markdown' THEN 'LOG' END "

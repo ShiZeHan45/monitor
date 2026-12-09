@@ -15,4 +15,6 @@ public interface SqlFileNotifyService {
     void saveNotify(String sqlFileName, String notifyUsers);
 
     void saveNotify(String sqlFileName, String notifyUsers, List<String> diagnosticFiles);
+
+    void saveSelection(String sqlFileName, String legacyUsers, List<Long> recipientIds, List<String> diagnosticFiles);
 }

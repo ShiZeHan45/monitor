@@ -22,6 +22,8 @@ public class SqlFileNotify {
     //通知人员（企业微信userid或手机号，逗号分隔）
     private String notifyUsers;
 
+    private String recipientIds;
+
     @TableField(typeHandler = JacksonTypeHandler.class)
     private List<String> diagnosticFiles;
 

@@ -4,11 +4,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.szh.monitor.config.BaseConfig;
 import com.szh.monitor.entity.MsgSendLog;
+import com.szh.monitor.entity.PushRecipient;
 import com.szh.monitor.enums.MsgType;
 import com.szh.monitor.form.MsgForm;
 import com.szh.monitor.form.WechatMessage;
 import com.szh.monitor.service.MsgSendLogService;
 import com.szh.monitor.service.SystemConfigService;
+import com.szh.monitor.util.PushContactSnapshot;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,6 +21,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -86,6 +90,35 @@ class SendWechatServiceTest {
         verify(sendLogService).saveOrUpdate(logCap.capture());
         assertEquals("SQL", logCap.getValue().getNotifyType());
         assertEquals("zhangsan,13800138000", logCap.getValue().getNotifyUsers());
+    }
+
+    @Test
+    void directoryNamesStayInHistoryWhileWechatReceivesEachMobile() {
+        stubAlwaysPushWindow();
+        PushRecipient first = new PushRecipient();
+        first.setId(1L);
+        first.setName("值班甲");
+        first.setMobile("13000000001");
+        PushRecipient second = new PushRecipient();
+        second.setId(2L);
+        second.setName("值班乙");
+        second.setMobile("13000000002");
+        Map<String, PushRecipient> contacts = new LinkedHashMap<>();
+        contacts.put(first.getMobile(), first);
+        contacts.put(second.getMobile(), second);
+        MsgForm form = MsgForm.builder(MsgType.ERROR, "SQL预警通知", "测试")
+                .webhook("http://wh").notifyUsers(Arrays.asList(first.getMobile(), second.getMobile()));
+        form.setNotifyContacts(contacts);
+        service.sendMsg(form, body -> body.append("SQL"));
+
+        ArgumentCaptor<WechatMessage> message = ArgumentCaptor.forClass(WechatMessage.class);
+        verify(restTemplate).postForEntity(eq("http://wh"), message.capture(), eq(String.class));
+        assertEquals(Arrays.asList(first.getMobile(), second.getMobile()), message.getValue().getText().getMentionedMobileList());
+        assertEquals(null, message.getValue().getText().getMentionedList());
+        ArgumentCaptor<MsgSendLog> log = ArgumentCaptor.forClass(MsgSendLog.class);
+        verify(sendLogService).saveOrUpdate(log.capture());
+        assertEquals(Arrays.asList("值班甲", "值班乙"), PushContactSnapshot.display(log.getValue().getNotifyUsers(),
+                log.getValue().getNotifyContactSnapshot()));
     }
 
     @Test

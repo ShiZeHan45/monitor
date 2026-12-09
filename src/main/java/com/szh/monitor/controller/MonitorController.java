@@ -22,6 +22,7 @@ import com.szh.monitor.entity.SqlFileNotify;
 import com.szh.monitor.service.GrafanaMonitorRuleService;
 import com.szh.monitor.service.SqlFileNotifyService;
 import com.szh.monitor.service.impl.SqlDiagnosticFiles;
+import com.szh.monitor.util.PushContactSnapshot;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -221,7 +222,8 @@ public class MonitorController {
             @RequestParam(required = false) String date,
             @RequestParam(required = false) String environment,
             @RequestParam(required = false) String notifyType,
-            @RequestParam(required = false) String notifyUser) {
+            @RequestParam(required = false) String notifyUser,
+            @RequestParam(required = false) Long recipientId) {
 
         Page<MsgSendLog> pageRequest = new Page<>(page, size);
         LambdaQueryWrapper<MsgSendLog> query = new LambdaQueryWrapper<>();
@@ -249,8 +251,14 @@ public class MonitorController {
             }
         }
 
+        if (recipientId != null) {
+            query.apply("EXISTS (SELECT 1 FROM json_each(notify_contact_snapshot) person "
+                    + "WHERE json_extract(person.value, '$.id') = {0})", recipientId);
+        }
         query.orderByDesc(MsgSendLog::getCreateTime, MsgSendLog::getId);
         IPage<MsgSendLog> result = msgSendLogMapper.selectPage(pageRequest, query);
+        result.getRecords().forEach(log -> log.setNotifyNames(
+                PushContactSnapshot.display(log.getNotifyUsers(), log.getNotifyContactSnapshot())));
 
         return ResponseEntity.ok(result);
     }
@@ -449,7 +457,21 @@ public class MonitorController {
                 result.put("message", "SQL文件不存在");
                 return ResponseEntity.status(404).body(result);
             }
-            if (body.containsKey("diagnosticFiles")) {
+            if (body.containsKey("recipientIds")) {
+                Object selection = body.get("recipientIds");
+                if (!(selection instanceof List) || ((List<?>) selection).size() > 100) {
+                    throw new IllegalArgumentException("请选择有效的人员，最多 100 位");
+                }
+                Set<Long> ids = new LinkedHashSet<>();
+                for (Object id : (List<?>) selection) {
+                    if (id == null || !id.toString().matches("[1-9][0-9]{0,18}")) {
+                        throw new IllegalArgumentException("人员编号无效");
+                    }
+                    ids.add(Long.valueOf(id.toString()));
+                }
+                List<String> files = sqlDiagnosticFiles.validateSelection(filename, body.get("diagnosticFiles"));
+                sqlFileNotifyService.saveSelection(filename, (String) notifyUsers, new ArrayList<>(ids), files);
+            } else if (body.containsKey("diagnosticFiles")) {
                 List<String> files = sqlDiagnosticFiles.validateSelection(filename, body.get("diagnosticFiles"));
                 sqlFileNotifyService.saveNotify(filename, (String) notifyUsers, files);
             } else {

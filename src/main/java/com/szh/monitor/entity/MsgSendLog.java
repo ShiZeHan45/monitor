@@ -1,11 +1,14 @@
 package com.szh.monitor.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @TableName("msg_send_log")
@@ -33,4 +36,9 @@ public class MsgSendLog {
     //本次推送@的通知人员（逗号分隔）
     private String notifyUsers;
 
+    @JsonIgnore
+    private String notifyContactSnapshot;
+
+    @TableField(exist = false)
+    private List<String> notifyNames;
 }

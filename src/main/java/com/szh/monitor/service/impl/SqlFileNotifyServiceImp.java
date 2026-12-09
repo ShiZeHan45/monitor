@@ -11,12 +11,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 public class SqlFileNotifyServiceImp implements SqlFileNotifyService {
 
     @Autowired
     private SqlFileNotifyMapper sqlFileNotifyMapper;
+
+    @Autowired
+    private PushRecipientDirectory directory;
 
     @Override
     public SqlFileNotify getByFileName(String sqlFileName) {
@@ -47,6 +51,18 @@ public class SqlFileNotifyServiceImp implements SqlFileNotifyService {
         if (users == null && diagnosticFiles.isEmpty()) deleteIfEmpty(sqlFileName);
     }
 
+    @Override
+    @Transactional("primaryTransactionManager")
+    public void saveSelection(String sqlFileName, String legacyUsers, List<Long> recipientIds, List<String> diagnosticFiles) {
+        directory.validateIds(recipientIds);
+        String users = normalizeUsers(legacyUsers);
+        String ids = recipientIds.isEmpty() ? null
+                : recipientIds.stream().map(String::valueOf).collect(Collectors.joining(","));
+        sqlFileNotifyMapper.upsertSelection(sqlFileName, users, ids,
+                diagnosticFiles.isEmpty() ? null : diagnosticFiles, LocalDateTime.now());
+        if (users == null && ids == null && diagnosticFiles.isEmpty()) deleteIfEmpty(sqlFileName);
+    }
+
     private String normalizeUsers(String notifyUsers) {
         List<String> users = NotifyUsers.parse(notifyUsers);
         if (users.stream().anyMatch(user -> user.startsWith("@"))) {
@@ -59,6 +75,7 @@ public class SqlFileNotifyServiceImp implements SqlFileNotifyService {
         sqlFileNotifyMapper.delete(new LambdaQueryWrapper<SqlFileNotify>()
                 .eq(SqlFileNotify::getSqlFileName, name)
                 .isNull(SqlFileNotify::getNotifyUsers)
+                .isNull(SqlFileNotify::getRecipientIds)
                 .isNull(SqlFileNotify::getDiagnosticFiles));
     }
 }

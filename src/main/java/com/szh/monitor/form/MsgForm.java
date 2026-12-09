@@ -1,10 +1,12 @@
 package com.szh.monitor.form;
 
 import com.szh.monitor.enums.MsgType;
+import com.szh.monitor.entity.PushRecipient;
 import com.szh.monitor.util.NotifyUsers;
 import lombok.Data;
 
 import java.util.List;
+import java.util.Map;
 
 @Data
 public class MsgForm {
@@ -18,6 +20,7 @@ public class MsgForm {
     private String webhook;
     //@的通知人员（企业微信userid或手机号）
     private List<String> notifyUsers;
+    private Map<String, PushRecipient> notifyContacts;
     private List<String> diagnosticFiles;
 
     public MsgForm(MsgType msgType,String title,String environmentName){

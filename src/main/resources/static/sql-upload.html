@@ -41,6 +41,9 @@
                     <a href="/operation-logs.html" class="block px-4 py-3 rounded-lg hover:bg-blue-800 flex items-center">
                         <i class="fa fa-history mr-3"></i>操作日志
                     </a>
+                    <a href="/push-recipients.html" class="block px-4 py-3 rounded-lg hover:bg-blue-800 flex items-center">
+                        <i class="fa fa-address-book mr-3"></i>推送人员维护
+                    </a>
                     <a href="/system-config.html" class="block px-4 py-3 rounded-lg hover:bg-blue-800 flex items-center">
                         <i class="fa fa-cog mr-3"></i>推送配置
                     </a>
@@ -115,9 +118,13 @@
                     <input type="hidden" id="notifyFilenameInput">
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">通知人员</label>
-                    <textarea id="notifyUsersInput" class="w-full h-28 px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm resize-none" placeholder="企业微信成员账号(userid)或手机号，多个用逗号或换行分隔&#10;示例：zhangsan&#10;13800138000"></textarea>
-                    <p class="text-xs text-gray-500 mt-1">可直接填手机号（一人一行）。留空时仍会推送预警，但不 @ 特定人员。</p>
+                    <div class="flex items-center justify-between mb-2">
+                        <label for="notifyRecipientSearch" class="text-sm font-medium text-gray-700">通知人员（按姓名多选）</label>
+                        <a href="/push-recipients.html" class="text-sm text-blue-600">维护人员</a>
+                    </div>
+                    <input id="notifyRecipientSearch" type="search" placeholder="搜索人员姓名" oninput="filterNotifyChoices('notifyPeople', this.value)" class="w-full px-3 py-2 border rounded-lg text-sm">
+                    <div id="notifyPeople" class="max-h-40 overflow-y-auto border rounded-lg mt-2 p-2" aria-label="通知人员"></div>
+                    <p class="text-xs text-gray-500 mt-1">不选人员也会推送预警，但不 @ 特定人员。未匹配的旧配置会保留，取消勾选可移除。</p>
                 </div>
                 <div class="mt-4">
                     <label for="notifyScriptSearch" class="block text-sm font-medium text-gray-700 mb-2">排查脚本（可多选）</label>
@@ -227,12 +234,35 @@
             }
         }
 
+        async function loadRecipients() {
+            try {
+                const res = await fetch('/api/push-recipients', {cache: 'no-store'});
+                if (!res.ok) throw new Error(res.status);
+                return await res.json();
+            } catch (error) {
+                console.error('获取推送人员失败:', error);
+                return null;
+            }
+        }
+
+        function tokens(value) {
+            return (value || '').split(',').filter(Boolean);
+        }
+
+        function legacyLabel(value) {
+            return /^\d{11}$/.test(value) ? value.slice(0, 3) + '****' + value.slice(-4) + '（未维护）'
+                : value + '（旧账号）';
+        }
+
         async function loadFiles() {
             try {
                 const response = await fetch('/api/sql-files');
                 if (!response.ok) throw new Error(response.status);
                 const files = await response.json();
-                const notifyMap = await loadNotifyConfigs();
+                const [notifyMap, recipients] = await Promise.all([loadNotifyConfigs(), loadRecipients()]);
+                const canConfigure = notifyMap !== null && recipients !== null;
+                const byId = new Map((recipients || []).map(person => [String(person.id), person]));
+                const byMobile = new Map((recipients || []).map(person => [person.mobile, person]));
 
                 const container = document.getElementById('fileList');
                 const countElement = document.getElementById('fileCount');
@@ -247,7 +277,10 @@
 
                 container.innerHTML = files.map((file, index) => {
                     const config = notifyMap?.get(file);
-                    const users = config?.notifyUsers || '';
+                    const users = [...new Set([
+                        ...tokens(config?.recipientIds).map(id => byId.get(id)?.name).filter(Boolean),
+                        ...tokens(config?.notifyUsers).map(mobile => byMobile.get(mobile)?.name || legacyLabel(mobile))
+                    ])].join('、');
                     const diagnosticCount = config?.diagnosticFiles?.length || 0;
                     const usersBadge = users
                         ? `<span class="px-2 py-0.5 text-xs font-medium rounded-full bg-blue-50 text-blue-700 ml-2 truncate" title="SQL异常推送@：${escapeHtml(users)}">@${escapeHtml(users)}</span>`
@@ -261,7 +294,7 @@
                                 ${diagnosticCount ? `<span class="px-2 ml-2 text-xs text-purple-700 whitespace-nowrap">排查脚本 ${diagnosticCount} 份</span>` : ''}
                             </div>
                             <div class="flex items-center space-x-3">
-                                <button data-action="notify" class="text-purple-500 hover:text-purple-700 disabled:opacity-50" title="${notifyMap ? '配置预警通知和排查脚本' : '预警通知配置加载失败，请刷新页面'}" ${notifyMap ? '' : 'disabled'}>
+                                <button data-action="notify" class="text-purple-500 hover:text-purple-700 disabled:opacity-50" title="${canConfigure ? '配置预警通知和排查脚本' : '预警通知配置加载失败，请刷新页面'}" ${canConfigure ? '' : 'disabled'}>
                                     <i class="fa fa-user-plus"></i>
                                 </button>
                                 <button data-action="debug" class="text-green-500 hover:text-green-700" title="运行调试">
@@ -278,7 +311,7 @@
                     `;
                 }).join('');
                 const actions = {
-                    notify: file => openNotifyModal(file, notifyMap?.get(file), files),
+                    notify: file => openNotifyModal(file, notifyMap?.get(file), files, recipients, byMobile),
                     debug: debugFile,
                     edit: editFile,
                     delete: deleteFile
@@ -294,10 +327,10 @@
             }
         }
 
-        function openNotifyModal(filename, config, files) {
+        function openNotifyModal(filename, config, files, recipients, byMobile) {
             document.getElementById('notifyFilename').textContent = filename;
             document.getElementById('notifyFilenameInput').value = filename;
-            document.getElementById('notifyUsersInput').value = (config?.notifyUsers || '').split(',').join('\n');
+            renderRecipientChoices(config, recipients, byMobile);
             document.getElementById('notifyScriptSearch').value = '';
             const list = document.getElementById('notifyScripts');
             list.replaceChildren();
@@ -325,15 +358,56 @@
             document.getElementById('notifyModal').classList.remove('hidden');
         }
 
+        function renderRecipientChoices(config, recipients, byMobile) {
+            const area = document.getElementById('notifyPeople');
+            area.replaceChildren();
+            document.getElementById('notifyRecipientSearch').value = '';
+            const selected = new Set(tokens(config?.recipientIds));
+            const unmatched = tokens(config?.notifyUsers).filter(address => {
+                const matched = byMobile.get(address);
+                if (matched) selected.add(String(matched.id));
+                return !matched;
+            });
+            const append = (caption, value, kind, checked) => {
+                const label = document.createElement('label');
+                label.className = 'flex items-center gap-2 px-2 py-1 text-sm break-all';
+                label.dataset.name = caption.toLowerCase();
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.value = value;
+                checkbox.dataset.kind = kind;
+                checkbox.checked = checked;
+                label.append(checkbox, document.createTextNode(caption));
+                area.appendChild(label);
+            };
+            for (const person of recipients) {
+                const duplicate = recipients.some(other => other.id !== person.id && other.name === person.name);
+                const label = duplicate ? person.name + '（尾号 ' + person.mobile.slice(-4) + '）' : person.name;
+                append(label, person.id, 'recipient', selected.has(String(person.id)));
+            }
+            unmatched.forEach(address => append(legacyLabel(address), address, 'legacy', true));
+            const empty = document.createElement('p');
+            empty.className = 'px-2 py-2 text-sm text-gray-500';
+            empty.dataset.empty = 'true';
+            empty.textContent = '没有匹配的人员，可先到推送人员维护新增。';
+            area.appendChild(empty);
+            filterNotifyChoices('notifyPeople', '');
+        }
+
         function filterDiagnosticFiles() {
-            const keyword = document.getElementById('notifyScriptSearch').value.trim().toLowerCase();
+            filterNotifyChoices('notifyScripts', document.getElementById('notifyScriptSearch').value);
+        }
+
+        function filterNotifyChoices(container, search) {
+            const keyword = search.trim().toLowerCase();
+            const area = document.getElementById(container);
             let visible = 0;
-            document.querySelectorAll('#notifyScripts label').forEach(label => {
+            area.querySelectorAll('label').forEach(label => {
                 const match = label.dataset.name.includes(keyword);
                 label.classList.toggle('hidden', !match);
                 if (match) visible++;
             });
-            document.querySelector('#notifyScripts [data-empty]').hidden = visible > 0;
+            area.querySelector('[data-empty]').hidden = visible > 0;
         }
 
         function closeNotifyModal() {
@@ -342,7 +416,8 @@
 
         async function saveNotify() {
             const filename = document.getElementById('notifyFilenameInput').value;
-            const notifyUsers = document.getElementById('notifyUsersInput').value.trim();
+            const recipientIds = Array.from(document.querySelectorAll('#notifyPeople [data-kind="recipient"]:checked'), el => Number(el.value));
+            const notifyUsers = Array.from(document.querySelectorAll('#notifyPeople [data-kind="legacy"]:checked'), el => el.value).join(',');
             const diagnosticFiles = Array.from(document.querySelectorAll('#notifyScripts input:checked'), el => el.value);
             if (diagnosticFiles.length > 10) {
                 alert('最多选择 10 份排查脚本');
@@ -352,7 +427,7 @@
                 const response = await fetch(`/api/sql-files/${encodeURIComponent(filename)}/notify`, {
                     method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ notifyUsers, diagnosticFiles })
+                    body: JSON.stringify({ recipientIds, notifyUsers, diagnosticFiles })
                 });
                 const result = await response.json();
                 if (response.ok && result.success) {

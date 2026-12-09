@@ -19,16 +19,24 @@ CREATE TABLE IF NOT EXISTS msg_send_log(
                                            send_date TIMESTAMP , -- 内容推送日期
                                            send_status INTEGER, -- 已发送 1发送 0未发送
                                            notify_type TEXT, -- 通知类型 SQL=SQL异常 LOG=日志异常
-                                           notify_users TEXT -- 本次推送@的通知人员（逗号分隔）
+                                           notify_users TEXT, -- 本次推送@的实际手机号或旧账号（逗号分隔）
+                                           notify_contact_snapshot TEXT -- 手机号映射到发送时的人员ID和名称
 );
 
 CREATE TABLE IF NOT EXISTS sql_file_notify(
                                            id INTEGER PRIMARY KEY AUTOINCREMENT, -- 主键
                                            sql_file_name TEXT UNIQUE NOT NULL, -- SQL文件名（唯一）
                                            notify_users TEXT, -- 通知人员（企业微信userid或手机号，逗号分隔）
+                                           recipient_ids TEXT, -- 关联的人员目录ID（逗号分隔）
                                            diagnostic_files TEXT, -- 排查脚本文件名（JSON 数组）
                                            create_time TIMESTAMP , -- 创建时间
                                            update_time TIMESTAMP -- 更新时间
+);
+
+CREATE TABLE IF NOT EXISTS push_recipient(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    mobile TEXT UNIQUE NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS sql_diagnostic_report(

@@ -13,7 +13,6 @@ import com.szh.monitor.service.SqlDataSourceService;
 import com.szh.monitor.service.SqlExecuteLogService;
 import com.szh.monitor.entity.SqlFileNotify;
 import com.szh.monitor.service.SqlFileNotifyService;
-import com.szh.monitor.util.NotifyUsers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -64,6 +63,9 @@ public class SqlExecutorService implements ExecutorService {
 
     @Autowired
     private SqlFileNotifyService sqlFileNotifyService;
+
+    @Autowired
+    private PushRecipientDirectory pushRecipientDirectory;
 
     public void executeSqlFiles(String environmentName, String jdbcTemplateName, List<String> failSQLFiles) {
         File directory = null;
@@ -307,15 +309,12 @@ public class SqlExecutorService implements ExecutorService {
     }
 
     private MsgForm withNotifyConfiguration(MsgForm message, List<String> fileNames) {
-        LinkedHashSet<String> users = new LinkedHashSet<>();
-        LinkedHashSet<String> scripts = new LinkedHashSet<>();
+        List<SqlFileNotify> configs = new ArrayList<>();
         for (String fileName : new LinkedHashSet<>(fileNames)) {
             SqlFileNotify config = sqlFileNotifyService.getByFileName(fileName);
-            if (config == null) continue;
-            users.addAll(NotifyUsers.parse(config.getNotifyUsers()));
-            if (config.getDiagnosticFiles() != null) scripts.addAll(config.getDiagnosticFiles());
+            if (config != null) configs.add(config);
         }
-        return message.notifyUsers(new ArrayList<>(users)).diagnosticFiles(new ArrayList<>(scripts));
+        return pushRecipientDirectory.resolve(message, configs);
     }
 
     @Override
