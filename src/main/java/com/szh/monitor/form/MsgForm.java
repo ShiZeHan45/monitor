@@ -18,6 +18,7 @@ public class MsgForm {
     private String webhook;
     //@的通知人员（企业微信userid或手机号）
     private List<String> notifyUsers;
+    private List<String> diagnosticFiles;
 
     public MsgForm(MsgType msgType,String title,String environmentName){
         this.msgType = msgType;
@@ -44,4 +45,8 @@ public class MsgForm {
         return this;
     }
 
+    public MsgForm diagnosticFiles(List<String> files) {
+        this.diagnosticFiles = files;
+        return this;
+    }
 }

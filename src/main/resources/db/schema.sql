@@ -26,9 +26,17 @@ CREATE TABLE IF NOT EXISTS sql_file_notify(
                                            id INTEGER PRIMARY KEY AUTOINCREMENT, -- 主键
                                            sql_file_name TEXT UNIQUE NOT NULL, -- SQL文件名（唯一）
                                            notify_users TEXT, -- 通知人员（企业微信userid或手机号，逗号分隔）
+                                           diagnostic_files TEXT, -- 排查脚本文件名（JSON 数组）
                                            create_time TIMESTAMP , -- 创建时间
                                            update_time TIMESTAMP -- 更新时间
 );
+
+CREATE TABLE IF NOT EXISTS sql_diagnostic_report(
+    token TEXT PRIMARY KEY,
+    expires_at BIGINT NOT NULL,
+    report_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sql_diagnostic_expiry ON sql_diagnostic_report(expires_at);
 
 CREATE TABLE IF NOT EXISTS log_collect_time_info(
                                            id INTEGER PRIMARY KEY AUTOINCREMENT, -- 主键

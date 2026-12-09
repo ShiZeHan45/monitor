@@ -21,6 +21,7 @@ import com.szh.monitor.mapper.SqlExecuteRuleMapper;
 import com.szh.monitor.entity.SqlFileNotify;
 import com.szh.monitor.service.GrafanaMonitorRuleService;
 import com.szh.monitor.service.SqlFileNotifyService;
+import com.szh.monitor.service.impl.SqlDiagnosticFiles;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -75,6 +76,9 @@ public class MonitorController {
 
     @Autowired
     private SqlFileNotifyService sqlFileNotifyService;
+
+    @Autowired
+    private SqlDiagnosticFiles sqlDiagnosticFiles;
 
     @GetMapping("/stats/today")
     public ResponseEntity<Map<String, Object>> getTodayStats() {
@@ -423,7 +427,7 @@ public class MonitorController {
     }
 
     @PutMapping("/sql-files/{filename}/notify")
-    @OperationLog(module = "SQL文件", operationType = "EDIT", description = "配置SQL文件通知人员")
+    @OperationLog(module = "SQL文件", operationType = "EDIT", description = "配置SQL预警通知")
     public ResponseEntity<Map<String, Object>> saveSqlFileNotify(@PathVariable String filename,
                                                                 @RequestBody Map<String, Object> body) {
         Map<String, Object> result = new HashMap<>();
@@ -445,7 +449,12 @@ public class MonitorController {
                 result.put("message", "SQL文件不存在");
                 return ResponseEntity.status(404).body(result);
             }
-            sqlFileNotifyService.saveNotify(filename, (String) notifyUsers);
+            if (body.containsKey("diagnosticFiles")) {
+                List<String> files = sqlDiagnosticFiles.validateSelection(filename, body.get("diagnosticFiles"));
+                sqlFileNotifyService.saveNotify(filename, (String) notifyUsers, files);
+            } else {
+                sqlFileNotifyService.saveNotify(filename, (String) notifyUsers);
+            }
         } catch (InvalidPathException e) {
             result.put("message", "SQL文件名无效");
             return ResponseEntity.badRequest().body(result);
@@ -458,7 +467,7 @@ public class MonitorController {
             return ResponseEntity.internalServerError().body(result);
         }
         result.put("success", true);
-        result.put("message", "通知人员配置已保存");
+        result.put("message", "预警通知配置已保存");
         return ResponseEntity.ok(result);
     }
 

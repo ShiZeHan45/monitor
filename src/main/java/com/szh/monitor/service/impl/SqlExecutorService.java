@@ -32,6 +32,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
@@ -120,8 +121,9 @@ public class SqlExecutorService implements ExecutorService {
                 List<Map<String, Object>> results = jdbcTemplate.queryForList(sql);
                 if (!results.isEmpty()) {
                     logger.debug("文件：{} 查询结果：{}", sqlFile.getName(), objectMapper.writeValueAsString(results));
-                    sendDispatchService.sendMsg(MsgForm.builder(MsgType.ERROR, getTitle(), environmentName).webhook(webhook)
-                            .notifyUsers(findNotifyUsers(Collections.singletonList(sqlFile.getName()))), (StringBuilder appendMsg) -> {
+                    sendDispatchService.sendMsg(withNotifyConfiguration(
+                            MsgForm.builder(MsgType.ERROR, getTitle(), environmentName).webhook(webhook),
+                            Collections.singletonList(sqlFile.getName())), (StringBuilder appendMsg) -> {
                         appendMsg.append("文件: ").append(sqlFile.getName()).append("\n\n");
 
                         // 添加表头
@@ -297,21 +299,23 @@ public class SqlExecutorService implements ExecutorService {
     }
 
     private void sendExecutionFailure(String environmentName, String webhook, int failedCount, List<String> fileNames) {
-        sendDispatchService.sendMsg(MsgForm.builder(MsgType.ERROR, "数据脚本执行异常", environmentName)
-                .webhook(webhook).notifyUsers(findNotifyUsers(fileNames)), content -> {
+        sendDispatchService.sendMsg(withNotifyConfiguration(
+                MsgForm.builder(MsgType.ERROR, "数据脚本执行异常", environmentName).webhook(webhook), fileNames), content -> {
             content.append("失败文件：").append(String.join("、", fileNames)).append('\n');
             content.append("累计失败 ").append(failedCount).append(" 次，具体原因请查看 SQL 执行日志。");
         });
     }
 
-    private List<String> findNotifyUsers(List<String> fileNames) {
-        return fileNames.stream()
-                .map(sqlFileNotifyService::getByFileName)
-                .filter(config -> config != null)
-                .map(SqlFileNotify::getNotifyUsers)
-                .flatMap(users -> NotifyUsers.parse(users).stream())
-                .distinct()
-                .collect(Collectors.toList());
+    private MsgForm withNotifyConfiguration(MsgForm message, List<String> fileNames) {
+        LinkedHashSet<String> users = new LinkedHashSet<>();
+        LinkedHashSet<String> scripts = new LinkedHashSet<>();
+        for (String fileName : new LinkedHashSet<>(fileNames)) {
+            SqlFileNotify config = sqlFileNotifyService.getByFileName(fileName);
+            if (config == null) continue;
+            users.addAll(NotifyUsers.parse(config.getNotifyUsers()));
+            if (config.getDiagnosticFiles() != null) scripts.addAll(config.getDiagnosticFiles());
+        }
+        return message.notifyUsers(new ArrayList<>(users)).diagnosticFiles(new ArrayList<>(scripts));
     }
 
     @Override

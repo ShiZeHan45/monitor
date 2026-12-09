@@ -1,14 +1,17 @@
 package com.szh.monitor.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
-@TableName("sql_file_notify")
+@TableName(value = "sql_file_notify", autoResultMap = true)
 public class SqlFileNotify {
     @TableId(type = IdType.AUTO)
     private Long id;
@@ -18,6 +21,9 @@ public class SqlFileNotify {
 
     //通知人员（企业微信userid或手机号，逗号分隔）
     private String notifyUsers;
+
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    private List<String> diagnosticFiles;
 
     private LocalDateTime createTime;
 

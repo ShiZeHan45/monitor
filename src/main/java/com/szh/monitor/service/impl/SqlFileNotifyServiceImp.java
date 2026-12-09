@@ -7,6 +7,7 @@ import com.szh.monitor.service.SqlFileNotifyService;
 import com.szh.monitor.util.NotifyUsers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -30,16 +31,34 @@ public class SqlFileNotifyServiceImp implements SqlFileNotifyService {
     }
 
     @Override
+    @Transactional("primaryTransactionManager")
     public void saveNotify(String sqlFileName, String notifyUsers) {
+        String users = normalizeUsers(notifyUsers);
+        sqlFileNotifyMapper.upsert(sqlFileName, users, LocalDateTime.now());
+        if (users == null) deleteIfEmpty(sqlFileName);
+    }
+
+    @Override
+    @Transactional("primaryTransactionManager")
+    public void saveNotify(String sqlFileName, String notifyUsers, List<String> diagnosticFiles) {
+        String users = normalizeUsers(notifyUsers);
+        sqlFileNotifyMapper.upsertWithFiles(sqlFileName, users,
+                diagnosticFiles.isEmpty() ? null : diagnosticFiles, LocalDateTime.now());
+        if (users == null && diagnosticFiles.isEmpty()) deleteIfEmpty(sqlFileName);
+    }
+
+    private String normalizeUsers(String notifyUsers) {
         List<String> users = NotifyUsers.parse(notifyUsers);
         if (users.stream().anyMatch(user -> user.startsWith("@"))) {
             throw new IllegalArgumentException("请输入具体成员账号或手机号，无需输入 @，不支持 @所有人");
         }
-        if (users.isEmpty()) {
-            sqlFileNotifyMapper.delete(new LambdaQueryWrapper<SqlFileNotify>()
-                    .eq(SqlFileNotify::getSqlFileName, sqlFileName));
-        } else {
-            sqlFileNotifyMapper.upsert(sqlFileName, String.join(",", users), LocalDateTime.now());
-        }
+        return users.isEmpty() ? null : String.join(",", users);
+    }
+
+    private void deleteIfEmpty(String name) {
+        sqlFileNotifyMapper.delete(new LambdaQueryWrapper<SqlFileNotify>()
+                .eq(SqlFileNotify::getSqlFileName, name)
+                .isNull(SqlFileNotify::getNotifyUsers)
+                .isNull(SqlFileNotify::getDiagnosticFiles));
     }
 }

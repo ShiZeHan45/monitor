@@ -15,6 +15,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -33,6 +34,8 @@ public class SendWechatService implements SendService {
     @Autowired
     private SystemConfigService systemConfigService;
 
+    @Autowired
+    private SqlDiagnosticReportService diagnosticReportService;
 
     public SendWechatService(RestTemplate restTemplate) {
         this.restTemplate = restTemplate;
@@ -60,9 +63,36 @@ public class SendWechatService implements SendService {
         }
         String notifyUsers = msgForm.getNotifyUsers() == null || msgForm.getNotifyUsers().isEmpty()
                 ? null : String.join(",", msgForm.getNotifyUsers());
-        sendNewMsgAndStore(sendMessage.toString(),"text",webhook,msgForm.getEnvironmentName(),"SQL",notifyUsers);
+        String content = appendDiagnosticLink(sendMessage.toString(), msgForm);
+        sendNewMsgAndStore(content,"text",webhook,msgForm.getEnvironmentName(),"SQL",notifyUsers);
     }
 
+    private String appendDiagnosticLink(String content, MsgForm message) {
+        if (message.getDiagnosticFiles() == null || message.getDiagnosticFiles().isEmpty()) return content;
+        String link = null;
+        try {
+            link = diagnosticReportService.publish(message.getEnvironmentName(), message.getDiagnosticFiles());
+        } catch (RuntimeException e) {
+            logger.warn("生成 SQL 排查链接失败，预警仍照常发送：{}", message.getEnvironmentName(), e);
+        }
+        String appendix = link == null ? "\n排查脚本暂不可用，请在 SQL 文件维护中检查配置。"
+                : "\n排查脚本（打开网页可一键复制）：\n" + link;
+        // 企微文本上限为 2048 字节，留出免打扰补推前缀的空间，避免截掉链接。
+        int budget = 1900 - appendix.getBytes(StandardCharsets.UTF_8).length;
+        if (content.getBytes(StandardCharsets.UTF_8).length > budget) {
+            int end = 0;
+            int bytes = 0;
+            while (end < content.length()) {
+                int point = content.codePointAt(end);
+                int size = point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4;
+                if (bytes + size > budget - 3) break;
+                bytes += size;
+                end += Character.charCount(point);
+            }
+            content = content.substring(0, end) + "...";
+        }
+        return content + appendix;
+    }
     @Scheduled(fixedRate = 60_000)
     public void pushMsg(){
         // 从DB读取补推时间配置（默认 09:30）

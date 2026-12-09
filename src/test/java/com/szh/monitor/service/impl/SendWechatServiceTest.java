@@ -42,6 +42,9 @@ class SendWechatServiceTest {
     @Mock
     private BaseConfig baseConfig;
 
+    @Mock
+    private SqlDiagnosticReportService diagnosticReportService;
+
     private SendWechatService service;
 
     @BeforeEach
@@ -50,6 +53,7 @@ class SendWechatServiceTest {
         ReflectionTestUtils.setField(service, "baseConfig", baseConfig);
         ReflectionTestUtils.setField(service, "sendLogService", sendLogService);
         ReflectionTestUtils.setField(service, "systemConfigService", systemConfigService);
+        ReflectionTestUtils.setField(service, "diagnosticReportService", diagnosticReportService);
     }
 
     private void stubAlwaysPushWindow() {
@@ -129,21 +133,29 @@ class SendWechatServiceTest {
         when(systemConfigService.getQuietStartHour()).thenReturn(0, 24);
         when(systemConfigService.getQuietEndHour()).thenReturn(0);
 
+        String link = "http://192.168.199.85/sql-diagnostics.html?id=example";
+        when(diagnosticReportService.publish("郑州生产", Arrays.asList("检查.sql", "核对.sql"))).thenReturn(link);
         MsgForm form = MsgForm.builder(MsgType.ERROR, "SQL预警通知", "郑州生产")
-                .webhook("http://wh").notifyUsers("zhangsan,13800138000");
-        service.sendMsg(form, sb -> sb.append("a.sql"));
+                .webhook("http://wh").notifyUsers("zhangsan,13800138000")
+                .diagnosticFiles(Arrays.asList("检查.sql", "核对.sql"));
+        service.sendMsg(form, sb -> {
+            for (int i = 0; i < 1000; i++) sb.append("预警");
+        });
         verifyNoInteractions(restTemplate);
         ArgumentCaptor<MsgSendLog> logCap = ArgumentCaptor.forClass(MsgSendLog.class);
         verify(sendLogService).saveOrUpdate(logCap.capture());
         MsgSendLog log = logCap.getValue();
         assertFalse(log.getSendStatus());
+        assertTrue(log.getContent().endsWith(link));
+        assertTrue(log.getContent().getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 1900);
 
-        service.sendMsgAndStore("补推内容", log.getMsgType(), log.getSendWebhook(), log);
+        service.sendMsgAndStore("补推内容\n" + log.getContent(), log.getMsgType(), log.getSendWebhook(), log);
 
         ArgumentCaptor<WechatMessage> msgCap = ArgumentCaptor.forClass(WechatMessage.class);
         verify(restTemplate).postForEntity(eq("http://wh"), msgCap.capture(), eq(String.class));
         assertEquals(Arrays.asList("zhangsan"), msgCap.getValue().getText().getMentionedList());
         assertEquals(Arrays.asList("13800138000"), msgCap.getValue().getText().getMentionedMobileList());
+        assertTrue(msgCap.getValue().getText().getContent().endsWith(link));
         assertTrue(log.getSendStatus());
     }
 }

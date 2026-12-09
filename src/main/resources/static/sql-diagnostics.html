@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta name="robots" content="noindex,nofollow">
+    <title>SQL 预警排查</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #f4f6fa; color: #18223a; font: 16px system-ui, sans-serif; }
+        main { max-width: 1000px; padding: 24px 16px 40px; margin: 0 auto; }
+        h1 { margin: 0 0 8px; font-size: 1.6rem; }
+        #summary { color: #526179; margin: 0 0 24px; }
+        article { background: white; border: 1px solid #dce3ee; border-radius: 12px; margin: 0 0 16px; overflow: hidden; }
+        header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
+        h2 { margin: 0; font: 600 1rem system-ui; overflow-wrap: anywhere; }
+        button { background: #174fc7; color: white; border: 0; border-radius: 8px; padding: 8px 12px; cursor: pointer; white-space: nowrap; }
+        button:focus-visible { outline: 2px solid #174fc7; outline-offset: 3px; }
+        textarea { display: block; width: 100%; margin: 0; min-height: 8rem; height: 16rem; resize: vertical; padding: 14px 16px; border: 0; border-top: 1px solid #dce3ee; color: #1b293c; background: #f8fafc; font: .875rem/1.55 Consolas, monospace; }
+        .copy-status { min-height: 1.25em; font-size: .875rem; color: #355276; padding: 4px 16px; margin: 0; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>SQL 预警排查</h1>
+    <p id="summary" role="status">正在读取预警附带的排查脚本…</p>
+    <div id="scripts"></div>
+</main>
+<script>
+    const summary = document.getElementById('summary');
+    const token = new URLSearchParams(location.search).get('id') || '';
+
+    async function copySql(field, content, status) {
+        if (navigator.clipboard?.writeText) {
+            try {
+                await navigator.clipboard.writeText(content);
+                status.textContent = '已复制';
+                return;
+            } catch (_) {
+                // 内网 HTTP 或浏览器权限限制时，使用下方的选区复制。
+            }
+        }
+        field.focus();
+        field.select();
+        field.setSelectionRange(0, field.value.length);
+        try {
+            if (document.execCommand('copy')) {
+                status.textContent = '已复制';
+                return;
+            }
+        } catch (_) {
+            // 保留选区，供用户用系统复制。
+        }
+        status.textContent = '浏览器未允许自动复制，已选中 SQL，请使用系统复制。';
+    }
+
+    function scriptCard(script) {
+        const card = document.createElement('article');
+        const header = document.createElement('header');
+        const title = document.createElement('h2');
+        title.textContent = script.fileName;
+        const field = document.createElement('textarea');
+        field.readOnly = true;
+        field.spellcheck = false;
+        field.setAttribute('aria-label', script.fileName + ' 的内容');
+        field.value = script.content;
+        const status = document.createElement('p');
+        status.className = 'copy-status';
+        status.setAttribute('role', 'status');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = '一键复制';
+        button.addEventListener('click', () => copySql(field, script.content, status));
+        header.append(title, button);
+        card.append(header, field, status);
+        return card;
+    }
+
+    async function load() {
+        if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(token)) {
+            summary.textContent = '链接无效，请从企业微信预警消息重新打开。';
+            return;
+        }
+        try {
+            const response = await fetch('/api/sql-diagnostics/' + token, {cache: 'no-store'});
+            if (response.status === 404) {
+                summary.textContent = '链接已过期或不存在，请从最新预警打开。';
+                return;
+            }
+            if (!response.ok) throw new Error('加载失败');
+            const report = await response.json();
+            summary.textContent = report.environmentName + ' · ' + report.scripts.length + ' 份脚本 · 内容为预警时的快照';
+            document.getElementById('scripts').replaceChildren(...report.scripts.map(scriptCard));
+        } catch (_) {
+            summary.textContent = '无法读取排查脚本，请确认已连接内网后刷新。';
+        }
+    }
+    load();
+</script>
+</body>
+</html>
