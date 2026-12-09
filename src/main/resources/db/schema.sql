@@ -39,6 +39,11 @@ CREATE TABLE IF NOT EXISTS push_recipient(
     mobile TEXT UNIQUE NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS sql_file_role(
+    file_name TEXT PRIMARY KEY,
+    role TEXT NOT NULL CHECK (role IN ('CHECK', 'DIAGNOSTIC'))
+);
+
 CREATE TABLE IF NOT EXISTS sql_diagnostic_report(
     token TEXT PRIMARY KEY,
     expires_at BIGINT NOT NULL,

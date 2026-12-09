@@ -54,16 +54,23 @@
         <div class="ml-64 p-8 flex-1">
             <div class="mb-6">
                 <h2 class="text-2xl font-bold text-gray-800">SQL文件维护</h2>
-                <p class="text-gray-500 mt-1">上传、编辑和管理SQL检测脚本文件</p>
+                <p class="text-gray-500 mt-1">分类管理检查脚本和排查脚本，在编辑窗口内一起保存 SQL 内容和预警配置</p>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="space-y-6">
                 <div class="bg-white rounded-xl shadow-sm p-6">
                     <h3 class="text-lg font-semibold text-gray-800 mb-6 flex items-center">
                         <i class="fa fa-upload mr-2"></i>上传SQL文件
                     </h3>
                     
-                    <div class="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-blue-500 transition-colors cursor-pointer" id="dropZone">
+                    <div class="mb-4 flex flex-wrap items-center gap-3">
+                        <label for="uploadRole" class="text-sm font-medium text-gray-700">上传类别</label>
+                        <select id="uploadRole" class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                            <option value="CHECK">异常数据检查脚本</option>
+                            <option value="DIAGNOSTIC">排查脚本</option>
+                        </select>
+                    </div>
+                    <div class="border-2 border-dashed border-gray-300 rounded-lg p-5 text-center hover:border-blue-500 transition-colors cursor-pointer" id="dropZone">
                         <i class="fa fa-file-text-o text-5xl text-gray-400 mb-4"></i>
                         <p class="text-gray-600 mb-2">点击或拖拽SQL文件到此处上传</p>
                         <p class="text-sm text-gray-400">支持 .sql 文件格式</p>
@@ -93,7 +100,7 @@
                         <span id="fileCount" class="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm font-medium"></span>
                     </div>
                     
-                    <div class="space-y-3" id="fileList">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4" id="fileList">
                         <div class="flex items-center justify-center text-gray-500 py-8">
                             <i class="fa fa-spinner fa-spin mr-2"></i>加载中...
                         </div>
@@ -103,60 +110,53 @@
         </div>
     </div>
 
-    <div id="notifyModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
-        <div class="bg-white rounded-xl shadow-xl max-w-xl w-full mx-4 max-h-[90vh] overflow-y-auto">
-            <div class="p-6 border-b border-gray-200 flex items-center justify-between">
-                <h3 class="text-lg font-semibold text-gray-800">配置预警通知</h3>
-                <button onclick="closeNotifyModal()" class="text-gray-400 hover:text-gray-600">
-                    <i class="fa fa-times text-xl"></i>
-                </button>
-            </div>
-            <div class="p-6">
-                <div class="mb-4">
-                    <label class="block text-sm font-medium text-gray-700 mb-1">SQL文件</label>
-                    <span id="notifyFilename" class="px-3 py-2 bg-gray-100 rounded-lg text-sm text-gray-700 break-all"></span>
-                    <input type="hidden" id="notifyFilenameInput">
-                </div>
-                <div>
-                    <div class="flex items-center justify-between mb-2">
-                        <label for="notifyRecipientSearch" class="text-sm font-medium text-gray-700">通知人员（按姓名多选）</label>
-                        <a href="/push-recipients.html" class="text-sm text-blue-600">维护人员</a>
-                    </div>
-                    <input id="notifyRecipientSearch" type="search" placeholder="搜索人员姓名" oninput="filterNotifyChoices('notifyPeople', this.value)" class="w-full px-3 py-2 border rounded-lg text-sm">
-                    <div id="notifyPeople" class="max-h-40 overflow-y-auto border rounded-lg mt-2 p-2" aria-label="通知人员"></div>
-                    <p class="text-xs text-gray-500 mt-1">不选人员也会推送预警，但不 @ 特定人员。未匹配的旧配置会保留，取消勾选可移除。</p>
-                </div>
-                <div class="mt-4">
-                    <label for="notifyScriptSearch" class="block text-sm font-medium text-gray-700 mb-2">排查脚本（可多选）</label>
-                    <input id="notifyScriptSearch" type="search" placeholder="搜索 SQL 文件" oninput="filterDiagnosticFiles()" class="w-full px-3 py-2 border rounded-lg text-sm">
-                    <div id="notifyScripts" class="max-h-44 overflow-y-auto border rounded-lg mt-2 p-2" aria-label="排查脚本"></div>
-                    <p class="text-xs text-gray-500 mt-1">最多选 10 份。触发预警时只发送内网链接，可以打开网页复制这些 SQL；系统不会执行它们。</p>
-                </div>
-                <div class="flex justify-end space-x-4 mt-6">
-                    <button onclick="closeNotifyModal()" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300">取消</button>
-                    <button onclick="saveNotify()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">保存</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
     <div id="editModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
-        <div class="bg-white rounded-xl shadow-xl max-w-3xl w-full mx-4 max-h-[80vh] overflow-hidden">
+        <div class="bg-white rounded-xl shadow-xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-hidden flex flex-col">
             <div class="p-6 border-b border-gray-200 flex items-center justify-between">
                 <h3 class="text-lg font-semibold text-gray-800" id="editModalTitle">编辑SQL文件</h3>
                 <button onclick="closeEditModal()" class="text-gray-400 hover:text-gray-600">
                     <i class="fa fa-times text-xl"></i>
                 </button>
             </div>
-            <div class="p-6 overflow-y-auto max-h-[60vh]">
-                <div class="mb-4">
-                    <label class="block text-sm font-medium text-gray-700 mb-1">文件名</label>
-                    <span id="editFilename" class="px-3 py-2 bg-gray-100 rounded-lg text-sm text-gray-700"></span>
+            <div class="p-6 overflow-y-auto min-h-0">
+                <div class="mb-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">文件名</label>
+                        <span id="editFilename" class="block px-3 py-2 bg-gray-100 rounded-lg text-sm text-gray-700 break-all"></span>
+                    </div>
+                    <div>
+                        <label for="editRole" class="block text-sm font-medium text-gray-700 mb-1">脚本类别</label>
+                        <select id="editRole" onchange="refreshEditRole()" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
+                            <option value="CHECK">异常数据检查脚本</option>
+                            <option value="DIAGNOSTIC">排查脚本</option>
+                        </select>
+                        <p id="editRoleHint" class="text-xs text-gray-500 mt-1"></p>
+                    </div>
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-2">文件内容</label>
                     <textarea id="editContent" class="w-full h-64 px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono text-sm resize-none"></textarea>
                 </div>
+                <fieldset id="editNotifySettings" class="mt-4 border-t border-gray-200 pt-4">
+                    <legend class="text-base font-semibold text-gray-800 pr-2">预警配置</legend>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <div class="flex items-center justify-between mb-2">
+                                <label for="notifyRecipientSearch" class="text-sm font-medium text-gray-700">预警人员（按姓名多选）</label>
+                                <a href="/push-recipients.html" class="text-sm text-blue-600">维护人员</a>
+                            </div>
+                            <input id="notifyRecipientSearch" type="search" placeholder="搜索人员姓名" oninput="filterNotifyChoices('notifyPeople', this.value)" class="w-full px-3 py-2 border rounded-lg text-sm">
+                            <div id="notifyPeople" class="max-h-40 overflow-y-auto border rounded-lg mt-2 p-2" aria-label="预警人员"></div>
+                            <p class="text-xs text-gray-500 mt-1">不选仍会推送预警，但不 @ 人员。未匹配的旧人员可保留或移除。</p>
+                        </div>
+                        <div>
+                            <label for="notifyScriptSearch" class="block text-sm font-medium text-gray-700 mb-2">关联排查脚本（可多选）</label>
+                            <input id="notifyScriptSearch" type="search" placeholder="搜索排查脚本" oninput="filterDiagnosticFiles()" class="w-full px-3 py-2 border rounded-lg text-sm">
+                            <div id="notifyScripts" class="max-h-40 overflow-y-auto border rounded-lg mt-2 p-2" aria-label="排查脚本"></div>
+                            <p class="text-xs text-gray-500 mt-1">最多选 10 份，触发预警后通过内网链接查看和复制。</p>
+                        </div>
+                    </div>
+                </fieldset>
             </div>
             <div class="p-6 border-t border-gray-200 flex items-center justify-between">
                 <button onclick="runDebugFromEdit()" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center">
@@ -166,7 +166,7 @@
                     <button onclick="closeEditModal()" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300">
                         取消
                     </button>
-                    <button onclick="saveFileContent()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                    <button id="saveEdit" onclick="saveFileContent()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50">
                         保存
                     </button>
                 </div>
@@ -256,7 +256,7 @@
 
         async function loadFiles() {
             try {
-                const response = await fetch('/api/sql-files');
+                const response = await fetch('/api/sql-files/catalog', {cache: 'no-store'});
                 if (!response.ok) throw new Error(response.status);
                 const files = await response.json();
                 const [notifyMap, recipients] = await Promise.all([loadNotifyConfigs(), loadRecipients()]);
@@ -267,15 +267,17 @@
                 const container = document.getElementById('fileList');
                 const countElement = document.getElementById('fileCount');
 
-                if (!files || files.length === 0) {
-                    container.innerHTML = '<div class="text-center text-gray-500 py-8">暂无SQL文件</div>';
-                    countElement.textContent = '共 0 个文件';
-                    return;
-                }
-
                 countElement.textContent = `共 ${files.length} 个文件`;
 
-                container.innerHTML = files.map((file, index) => {
+                const groups = [
+                    {role: 'CHECK', title: '异常数据检查脚本', description: '可用于 SQL 执行规则；预警人员和排查脚本在编辑中设置。'},
+                    {role: 'DIAGNOSTIC', title: '排查脚本', description: '供检查脚本关联，预警后可通过内网链接查看。'}
+                ];
+                container.innerHTML = groups.map(group => {
+                    const entries = files.map((entry, index) => ({entry, index}))
+                        .filter(({entry}) => entry.role === group.role);
+                    const rows = entries.map(({entry, index}) => {
+                    const file = entry.fileName;
                     const config = notifyMap?.get(file);
                     const users = [...new Set([
                         ...tokens(config?.recipientIds).map(id => byId.get(id)?.name).filter(Boolean),
@@ -286,22 +288,22 @@
                         ? `<span class="px-2 py-0.5 text-xs font-medium rounded-full bg-blue-50 text-blue-700 ml-2 truncate" title="SQL异常推送@：${escapeHtml(users)}">@${escapeHtml(users)}</span>`
                         : '';
                     return `
-                        <div data-file-index="${index}" class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                            <div class="flex items-center min-w-0 overflow-hidden">
-                                <i class="fa fa-file-code-o text-blue-500 mr-3"></i>
-                                <span class="text-sm text-gray-700 whitespace-nowrap">${escapeHtml(file)}</span>
-                                ${usersBadge}
-                                ${diagnosticCount ? `<span class="px-2 ml-2 text-xs text-purple-700 whitespace-nowrap">排查脚本 ${diagnosticCount} 份</span>` : ''}
+                        <div data-file-index="${index}" class="flex items-center justify-between gap-3 p-3 bg-gray-50 rounded-lg">
+                            <div class="min-w-0">
+                                <div class="text-sm text-gray-800 break-all">
+                                    <i class="fa fa-file-code-o text-blue-500 mr-2"></i>${escapeHtml(file)}
+                                </div>
+                                ${entry.role === 'CHECK' && (users || diagnosticCount) ? `<div class="flex flex-wrap items-center gap-1 mt-1">
+                                    ${usersBadge}
+                                    ${diagnosticCount ? `<span class="px-2 text-xs text-purple-700 whitespace-nowrap">关联排查脚本 ${diagnosticCount} 份</span>` : ''}
+                                </div>` : ''}
                             </div>
-                            <div class="flex items-center space-x-3">
-                                <button data-action="notify" class="text-purple-500 hover:text-purple-700 disabled:opacity-50" title="${canConfigure ? '配置预警通知和排查脚本' : '预警通知配置加载失败，请刷新页面'}" ${canConfigure ? '' : 'disabled'}>
-                                    <i class="fa fa-user-plus"></i>
-                                </button>
+                            <div class="flex items-center space-x-3 shrink-0">
                                 <button data-action="debug" class="text-green-500 hover:text-green-700" title="运行调试">
                                     <i class="fa fa-play"></i>
                                 </button>
-                                <button data-action="edit" class="text-blue-500 hover:text-blue-700" title="编辑文件">
-                                    <i class="fa fa-pencil"></i>
+                                <button data-action="edit" class="text-blue-500 hover:text-blue-700 disabled:opacity-50" title="${canConfigure ? '编辑文件及配置' : '配置加载失败，请刷新页面'}" ${canConfigure ? '' : 'disabled'}>
+                                    <i class="fa fa-pencil"></i><span class="ml-1 text-xs">编辑</span>
                                 </button>
                                 <button data-action="delete" class="text-red-500 hover:text-red-700" title="删除文件">
                                     <i class="fa fa-trash"></i>
@@ -309,12 +311,20 @@
                             </div>
                         </div>
                     `;
+                    }).join('') || '<p class="text-sm text-gray-500 px-2 py-4">暂无此类文件</p>';
+                    return `
+                        <section class="border border-gray-200 rounded-xl min-w-0">
+                            <div class="px-4 py-3 border-b border-gray-100">
+                                <h4 class="font-semibold text-gray-800">${group.title} <span class="text-sm font-normal text-blue-700">${entries.length} 份</span></h4>
+                                <p class="text-xs text-gray-500 mt-1">${group.description}</p>
+                            </div>
+                            <div class="space-y-2 p-3 max-h-[60vh] overflow-y-auto">${rows}</div>
+                        </section>`;
                 }).join('');
                 const actions = {
-                    notify: file => openNotifyModal(file, notifyMap?.get(file), files, recipients, byMobile),
-                    debug: debugFile,
-                    edit: editFile,
-                    delete: deleteFile
+                    debug: entry => debugFile(entry.fileName),
+                    edit: entry => editFile(entry, notifyMap?.get(entry.fileName), files, recipients, byMobile),
+                    delete: entry => deleteFile(entry.fileName)
                 };
                 container.querySelectorAll('button[data-action]').forEach(button => {
                     const file = files[Number(button.closest('[data-file-index]').dataset.fileIndex)];
@@ -327,15 +337,15 @@
             }
         }
 
-        function openNotifyModal(filename, config, files, recipients, byMobile) {
-            document.getElementById('notifyFilename').textContent = filename;
-            document.getElementById('notifyFilenameInput').value = filename;
+        function renderNotifySettings(filename, config, files, recipients, byMobile) {
             renderRecipientChoices(config, recipients, byMobile);
             document.getElementById('notifyScriptSearch').value = '';
             const list = document.getElementById('notifyScripts');
             list.replaceChildren();
             const selected = new Set(config?.diagnosticFiles || []);
-            const available = new Set(files.filter(file => file !== filename));
+            const available = new Set(files.filter(file => file.role === 'DIAGNOSTIC' && file.fileName !== filename)
+                .map(file => file.fileName));
+            const allFiles = new Set(files.map(file => file.fileName));
             for (const file of new Set([...selected, ...available])) {
                 const label = document.createElement('label');
                 label.className = 'flex items-center gap-2 px-2 py-1 text-sm break-all';
@@ -345,17 +355,17 @@
                 checkbox.value = file;
                 checkbox.checked = selected.has(file);
                 const caption = document.createElement('span');
-                caption.textContent = available.has(file) ? file : file + '（已不可用，请取消勾选）';
+                caption.textContent = available.has(file) ? file
+                    : file + (allFiles.has(file) ? '（原关联，当前为检查脚本）' : '（已不可用，请取消勾选）');
                 label.append(checkbox, caption);
                 list.appendChild(label);
             }
             const empty = document.createElement('p');
             empty.className = 'px-2 py-2 text-sm text-gray-500';
             empty.dataset.empty = 'true';
-            empty.textContent = '没有匹配的其他 SQL 文件';
+            empty.textContent = '没有匹配的排查脚本，可先上传或调整文件类别。';
             list.appendChild(empty);
             filterDiagnosticFiles();
-            document.getElementById('notifyModal').classList.remove('hidden');
         }
 
         function renderRecipientChoices(config, recipients, byMobile) {
@@ -410,38 +420,6 @@
             area.querySelector('[data-empty]').hidden = visible > 0;
         }
 
-        function closeNotifyModal() {
-            document.getElementById('notifyModal').classList.add('hidden');
-        }
-
-        async function saveNotify() {
-            const filename = document.getElementById('notifyFilenameInput').value;
-            const recipientIds = Array.from(document.querySelectorAll('#notifyPeople [data-kind="recipient"]:checked'), el => Number(el.value));
-            const notifyUsers = Array.from(document.querySelectorAll('#notifyPeople [data-kind="legacy"]:checked'), el => el.value).join(',');
-            const diagnosticFiles = Array.from(document.querySelectorAll('#notifyScripts input:checked'), el => el.value);
-            if (diagnosticFiles.length > 10) {
-                alert('最多选择 10 份排查脚本');
-                return;
-            }
-            try {
-                const response = await fetch(`/api/sql-files/${encodeURIComponent(filename)}/notify`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ recipientIds, notifyUsers, diagnosticFiles })
-                });
-                const result = await response.json();
-                if (response.ok && result.success) {
-                    closeNotifyModal();
-                    loadFiles();
-                } else {
-                    alert(result.message || '保存失败');
-                }
-            } catch (error) {
-                console.error('保存通知人员失败:', error);
-                alert('保存失败');
-            }
-        }
-
         async function loadDataSources() {
             try {
                 const response = await fetch('/api/datasources');
@@ -460,6 +438,7 @@
         }
 
         async function debugFile(filename) {
+            debugFromEditor = false;
             await loadDataSources();
             try {
                 const response = await fetch(`/api/sql-files/${encodeURIComponent(filename)}/content`);
@@ -559,6 +538,10 @@
 
         function closeDebugModal() {
             document.getElementById('debugModal').classList.add('hidden');
+            if (debugFromEditor && currentEditingFile) {
+                document.getElementById('editModal').classList.remove('hidden');
+            }
+            debugFromEditor = false;
             document.getElementById('debugSql').value = '';
             document.getElementById('debugResult').classList.add('hidden');
         }
@@ -608,6 +591,7 @@
 
             const formData = new FormData();
             formData.append('file', file);
+            formData.append('role', document.getElementById('uploadRole').value);
 
             try {
                 const response = await fetch('/api/sql-files/upload', {
@@ -615,11 +599,8 @@
                     body: formData
                 });
                 
-                if (!response.ok) {
-                    throw new Error('HTTP error ' + response.status);
-                }
-                
                 const result = await response.json();
+                if (!response.ok) throw new Error(result.message || 'HTTP ' + response.status);
                 
                 document.getElementById('uploadPercent').textContent = '100%';
                 document.getElementById('progressBar').style.width = '100%';
@@ -647,8 +628,8 @@
             resultDiv.className = `mt-4 p-3 rounded-lg ${type === 'success' ? 'bg-green-100' : 'bg-red-100'}`;
             resultText.className = `text-sm flex items-center ${type === 'success' ? 'text-green-700' : 'text-red-700'}`;
             resultText.innerHTML = type === 'success' 
-                ? `<i class="fa fa-check-circle mr-2"></i>${message}` 
-                : `<i class="fa fa-times-circle mr-2"></i>${message}`;
+                ? `<i class="fa fa-check-circle mr-2"></i>${escapeHtml(message)}`
+                : `<i class="fa fa-times-circle mr-2"></i>${escapeHtml(message)}`;
             
             setTimeout(() => {
                 resultDiv.classList.add('hidden');
@@ -678,20 +659,32 @@
         }
 
         let currentEditingFile = '';
+        let editEntry = null;
+        let editHasNotification = false;
+        let editRequest = 0;
+        let debugFromEditor = false;
 
-        async function editFile(filename) {
-            currentEditingFile = filename;
-            document.getElementById('editFilename').textContent = filename;
-            
+        async function editFile(entry, config, files, recipients, byMobile) {
+            const requestId = ++editRequest;
+            const filename = entry.fileName;
             try {
-                const response = await fetch(`/api/sql-files/${encodeURIComponent(filename)}/content`);
+                const response = await fetch(`/api/sql-files/${encodeURIComponent(filename)}/content`, {cache: 'no-store'});
                 const result = await response.json();
-                
-                if (result.success) {
+                if (requestId !== editRequest) return;
+                if (response.ok && result.success) {
+                    currentEditingFile = filename;
+                    editEntry = entry;
+                    editHasNotification = Boolean(config?.recipientIds || config?.notifyUsers || config?.diagnosticFiles?.length);
+                    document.getElementById('editFilename').textContent = filename;
                     document.getElementById('editContent').value = result.content;
+                    const role = document.getElementById('editRole');
+                    role.disabled = entry.scheduled;
+                    role.value = entry.role;
+                    renderNotifySettings(filename, config, files, recipients, byMobile);
+                    refreshEditRole();
                     document.getElementById('editModal').classList.remove('hidden');
                 } else {
-                    alert(result.message);
+                    alert(result.message || '读取文件失败');
                 }
             } catch (error) {
                 console.error('读取文件失败:', error);
@@ -699,10 +692,21 @@
             }
         }
 
+        function refreshEditRole() {
+            const diagnostic = document.getElementById('editRole').value === 'DIAGNOSTIC';
+            document.getElementById('editNotifySettings').classList.toggle('hidden', diagnostic);
+            document.getElementById('editRoleHint').textContent = editEntry?.scheduled
+                ? '已有 SQL 执行规则，不能改为排查脚本。'
+                : diagnostic ? '排查脚本不配置预警人员，可供检查脚本关联。'
+                    : '检查脚本可在 SQL 规则管理中选择。';
+        }
+
         function closeEditModal() {
             document.getElementById('editModal').classList.add('hidden');
             document.getElementById('editContent').value = '';
             currentEditingFile = '';
+            editEntry = null;
+            editRequest++;
         }
 
         async function runDebugFromEdit() {
@@ -726,39 +730,56 @@
             document.getElementById('debugFileName').value = currentEditingFile;
             document.getElementById('debugFileDisplay').textContent = currentEditingFile;
             document.getElementById('debugResult').classList.add('hidden');
+            debugFromEditor = true;
             document.getElementById('editModal').classList.add('hidden');
             document.getElementById('debugModal').classList.remove('hidden');
         }
 
         async function saveFileContent() {
             const content = document.getElementById('editContent').value;
-            
-            if (!content.trim()) {
+            if (!currentEditingFile || !content.trim()) {
                 alert('内容不能为空');
                 return;
             }
-            
+            const role = document.getElementById('editRole').value;
+            const checkout = {role, content, recipientIds: [], notifyUsers: '', diagnosticFiles: []};
+            if (role === 'CHECK') {
+                checkout.recipientIds = Array.from(document.querySelectorAll('#notifyPeople [data-kind="recipient"]:checked'), el => Number(el.value));
+                checkout.notifyUsers = Array.from(document.querySelectorAll('#notifyPeople [data-kind="legacy"]:checked'), el => el.value).join(',');
+                checkout.diagnosticFiles = Array.from(document.querySelectorAll('#notifyScripts input:checked'), el => el.value);
+                if (checkout.diagnosticFiles.length > 10) {
+                    alert('最多选择 10 份排查脚本');
+                    return;
+                }
+            } else if (editEntry?.role === 'CHECK' && editHasNotification
+                    && !confirm('改为排查脚本后，会清除该文件自身的预警人员和关联排查脚本。确认继续？')) {
+                return;
+            }
+            const save = document.getElementById('saveEdit');
+            save.disabled = true;
             try {
-                const response = await fetch(`/api/sql-files/${encodeURIComponent(currentEditingFile)}/content`, {
+                const response = await fetch(`/api/sql-files/${encodeURIComponent(currentEditingFile)}/edit`, {
                     method: 'PUT',
                     headers: {
                         'Content-Type': 'application/json'
                     },
-                    body: JSON.stringify({ content: content })
+                    body: JSON.stringify(checkout)
                 });
                 
                 const result = await response.json();
                 
-                if (result.success) {
+                if (response.ok && result.success) {
                     alert('保存成功');
                     closeEditModal();
                     loadFiles();
                 } else {
-                    alert(result.message);
+                    alert(result.message || '保存失败');
                 }
             } catch (error) {
                 console.error('保存失败:', error);
                 alert('保存失败');
+            } finally {
+                save.disabled = false;
             }
         }
 

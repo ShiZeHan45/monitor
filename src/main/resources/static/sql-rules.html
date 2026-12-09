@@ -234,8 +234,9 @@
 
         async function loadSqlFiles() {
             try {
-                const response = await fetch('/api/sql-files');
-                sqlFiles = await response.json();
+                const response = await fetch('/api/sql-files/catalog?role=CHECK');
+                if (!response.ok) throw new Error('检查脚本加载失败');
+                sqlFiles = (await response.json()).map(entry => entry.fileName);
             } catch (error) {
                 console.error('加载SQL文件列表失败:', error);
             }

@@ -22,6 +22,7 @@ import com.szh.monitor.entity.SqlFileNotify;
 import com.szh.monitor.service.GrafanaMonitorRuleService;
 import com.szh.monitor.service.SqlFileNotifyService;
 import com.szh.monitor.service.impl.SqlDiagnosticFiles;
+import com.szh.monitor.service.impl.SqlFileMaintenance;
 import com.szh.monitor.util.PushContactSnapshot;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,8 +34,10 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -80,6 +83,9 @@ public class MonitorController {
 
     @Autowired
     private SqlDiagnosticFiles sqlDiagnosticFiles;
+
+    @Autowired
+    private SqlFileMaintenance sqlFileMaintenance;
 
     @GetMapping("/stats/today")
     public ResponseEntity<Map<String, Object>> getTodayStats() {
@@ -522,7 +528,8 @@ public class MonitorController {
 
     @PostMapping("/sql-files/upload")
     @OperationLog(module = "SQL文件", operationType = "CREATE", description = "上传SQL文件")
-    public ResponseEntity<Map<String, Object>> uploadSqlFile(@RequestParam("file") MultipartFile file) {
+    public ResponseEntity<Map<String, Object>> uploadSqlFile(@RequestParam("file") MultipartFile file,
+                                                             @RequestParam(required = false) String role) {
         Map<String, Object> result = new HashMap<>();
 
         if (file.isEmpty()) {
@@ -531,37 +538,20 @@ public class MonitorController {
             return ResponseEntity.badRequest().body(result);
         }
 
-        if (!file.getOriginalFilename().endsWith(".sql")) {
-            result.put("success", false);
-            result.put("message", "只允许上传SQL文件");
-            return ResponseEntity.badRequest().body(result);
-        }
-
-        File directory = null;
-        try {
-            if (sqlConfig.getSqlAbsoluteDir() != null && !sqlConfig.getSqlAbsoluteDir().isEmpty()) {
-                directory = new File(sqlConfig.getSqlAbsoluteDir());
-            } else {
-                directory = sqlConfig.getSqlDir().getFile();
-            }
-        } catch (IOException e) {
-            logger.error("获取SQL目录失败", e);
-            result.put("success", false);
-            result.put("message", "获取SQL目录失败");
-            return ResponseEntity.internalServerError().body(result);
-        }
-
-        if (!directory.exists()) {
-            directory.mkdirs();
-        }
-
-        try {
-            Path filePath = Paths.get(directory.getAbsolutePath(), file.getOriginalFilename());
-            Files.copy(file.getInputStream(), filePath);
+        try (InputStream data = file.getInputStream()) {
+            sqlFileMaintenance.upload(file.getOriginalFilename(), role, data);
             result.put("success", true);
             result.put("message", "上传成功");
             result.put("filename", file.getOriginalFilename());
             return ResponseEntity.ok(result);
+        } catch (IllegalArgumentException e) {
+            result.put("success", false);
+            result.put("message", e.getMessage());
+            return ResponseEntity.badRequest().body(result);
+        } catch (FileAlreadyExistsException e) {
+            result.put("success", false);
+            result.put("message", "已有同名的 SQL 文件，请在列表中编辑");
+            return ResponseEntity.status(409).body(result);
         } catch (IOException e) {
             logger.error("上传文件失败", e);
             result.put("success", false);
