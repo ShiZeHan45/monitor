@@ -17,7 +17,17 @@ CREATE TABLE IF NOT EXISTS msg_send_log(
                                            environment_name TEXT, -- 环境
                                            create_time TIMESTAMP , -- 内容产生时间
                                            send_date TIMESTAMP , -- 内容推送日期
-                                           send_status INTEGER -- 已发送 1发送 0未发送
+                                           send_status INTEGER, -- 已发送 1发送 0未发送
+                                           notify_type TEXT, -- 通知类型 SQL=SQL异常 LOG=日志异常
+                                           notify_users TEXT -- 本次推送@的通知人员（逗号分隔）
+);
+
+CREATE TABLE IF NOT EXISTS sql_file_notify(
+                                           id INTEGER PRIMARY KEY AUTOINCREMENT, -- 主键
+                                           sql_file_name TEXT UNIQUE NOT NULL, -- SQL文件名（唯一）
+                                           notify_users TEXT, -- 通知人员（企业微信userid或手机号，逗号分隔）
+                                           create_time TIMESTAMP , -- 创建时间
+                                           update_time TIMESTAMP -- 更新时间
 );
 
 CREATE TABLE IF NOT EXISTS log_collect_time_info(
@@ -82,11 +92,19 @@ CREATE TABLE IF NOT EXISTS grafana_monitor_rule (
 CREATE INDEX IF NOT EXISTS idx_rule_data_source_id
     ON grafana_monitor_rule(data_source_id);
 
--- 从 log_collect_time_info 迁移历史 last_ts/last_time 到 grafana_monitor_rule（未迁移的才迁）
-UPDATE grafana_monitor_rule SET
-    last_ts = COALESCE((SELECT last_ts FROM log_collect_time_info WHERE rule_name = grafana_monitor_rule.name AND last_ts IS NOT NULL AND last_ts > 0), last_ts),
-    last_time = COALESCE((SELECT last_time FROM log_collect_time_info WHERE rule_name = grafana_monitor_rule.name), last_time)
-WHERE EXISTS (SELECT 1 FROM log_collect_time_info WHERE rule_name = grafana_monitor_rule.name);
+-- 仅补齐没有采集进度的规则，并按数据源环境和规则名匹配历史游标。
+WITH legacy_cursor AS (
+    SELECT source.id AS data_source_id, legacy.rule_name, legacy.last_ts, legacy.last_time,
+           ROW_NUMBER() OVER (PARTITION BY source.id, legacy.rule_name ORDER BY legacy.last_ts DESC, legacy.id DESC) AS rn
+    FROM log_collect_time_info legacy
+    JOIN grafana_data_source source ON source.environment_name = legacy.environment_name
+    WHERE legacy.last_ts > 0
+)
+UPDATE grafana_monitor_rule AS rule
+SET last_ts = legacy.last_ts, last_time = legacy.last_time
+FROM legacy_cursor legacy
+WHERE (rule.last_ts IS NULL OR rule.last_ts <= 0) AND legacy.rn = 1
+  AND rule.data_source_id = legacy.data_source_id AND rule.name = legacy.rule_name;
 
 
 CREATE TABLE IF NOT EXISTS sql_data_source (

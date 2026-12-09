@@ -13,11 +13,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -58,7 +58,9 @@ public class SendWechatService implements SendService {
         if (webhook == null || webhook.isEmpty()) {
             webhook = baseConfig.getWechatWebhook();
         }
-        sendNewMsgAndStore(sendMessage.toString(),"text",webhook,msgForm.getEnvironmentName());
+        String notifyUsers = msgForm.getNotifyUsers() == null || msgForm.getNotifyUsers().isEmpty()
+                ? null : String.join(",", msgForm.getNotifyUsers());
+        sendNewMsgAndStore(sendMessage.toString(),"text",webhook,msgForm.getEnvironmentName(),"SQL",notifyUsers);
     }
 
     @Scheduled(fixedRate = 60_000)
@@ -107,13 +109,16 @@ public class SendWechatService implements SendService {
         }
     }
 
-    private void sendNewMsgAndStore(String msg,String msgType,String webHook, String environmentName) {
+    private void sendNewMsgAndStore(String msg, String msgType, String webHook, String environmentName,
+                                    String notifyType, String notifyUsers) {
         MsgSendLog msgSendLog = new MsgSendLog();
         msgSendLog.setCreateTime(LocalDateTime.now());
         msgSendLog.setMsgType(msgType);
         msgSendLog.setContent(msg);
         msgSendLog.setSendWebhook(webHook);
         msgSendLog.setEnvironmentName(environmentName);
+        msgSendLog.setNotifyType(notifyType);
+        msgSendLog.setNotifyUsers(notifyUsers);
         sendMsgAndStore(msg, msgType, webHook, msgSendLog);
     }
 
@@ -132,6 +137,7 @@ public class SendWechatService implements SendService {
             if ("text".equals(msgType)) {
                 wechatMessage.setMsgtype("text");
                 wechatMessage.setText(new WechatMessage.Text(msg));
+                fillMentioned(wechatMessage.getText(), msgSendLog.getNotifyUsers());
             } else if ("markdown".equals(msgType)) {
                 wechatMessage.setMsgtype("markdown");
                 wechatMessage.setMarkdown(new WechatMessage.Text(msg));
@@ -147,6 +153,24 @@ public class SendWechatService implements SendService {
         sendLogService.saveOrUpdate(msgSendLog);
     }
 
+    //把记录的通知人员分流到mentioned_list(userid)与mentioned_mobile_list(手机号)
+    private void fillMentioned(WechatMessage.Text text, String notifyUsers) {
+        if (notifyUsers == null || notifyUsers.trim().isEmpty()) return;
+        List<String> userIds = new ArrayList<>();
+        List<String> mobiles = new ArrayList<>();
+        for (String u : notifyUsers.split(",")) {
+            String t = u.trim();
+            if (t.isEmpty() || "@all".equalsIgnoreCase(t)) continue;
+            if (t.matches("\\d{11}")) {
+                mobiles.add(t);
+            } else {
+                userIds.add(t);
+            }
+        }
+        if (!userIds.isEmpty()) text.setMentionedList(userIds);
+        if (!mobiles.isEmpty()) text.setMentionedMobileList(mobiles);
+    }
+
 
     @Override
     public void sendSimpleMarkDownMsgByLog(String content, String environmentName) {
@@ -154,7 +178,7 @@ public class SendWechatService implements SendService {
         if (webhook == null || webhook.isEmpty()) {
             webhook = baseConfig.getLogWechatWebhook();
         }
-        sendNewMsgAndStore(content,"markdown", webhook, environmentName);
+        sendNewMsgAndStore(content,"markdown", webhook, environmentName, "LOG", null);
     }
 
     @Override
@@ -165,7 +189,7 @@ public class SendWechatService implements SendService {
                 webhook = baseConfig.getLogWechatWebhook();
             }
         }
-        sendNewMsgAndStore(content, "markdown", webhook, environmentName);
+        sendNewMsgAndStore(content, "markdown", webhook, environmentName, "LOG", null);
     }
 
 

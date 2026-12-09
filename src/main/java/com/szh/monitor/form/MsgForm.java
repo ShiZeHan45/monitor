@@ -1,7 +1,10 @@
 package com.szh.monitor.form;
 
 import com.szh.monitor.enums.MsgType;
+import com.szh.monitor.util.NotifyUsers;
 import lombok.Data;
+
+import java.util.List;
 
 @Data
 public class MsgForm {
@@ -13,6 +16,8 @@ public class MsgForm {
     private String environmentName;
     //webhook，为空则使用全局默认
     private String webhook;
+    //@的通知人员（企业微信userid或手机号）
+    private List<String> notifyUsers;
 
     public MsgForm(MsgType msgType,String title,String environmentName){
         this.msgType = msgType;
@@ -26,6 +31,16 @@ public class MsgForm {
 
     public MsgForm webhook(String webhook) {
         this.webhook = webhook;
+        return this;
+    }
+
+    //通知人员支持逗号/空格/换行分隔的字符串，或直接传列表
+    public MsgForm notifyUsers(String users) {
+        return notifyUsers(NotifyUsers.parse(users));
+    }
+
+    public MsgForm notifyUsers(List<String> users) {
+        this.notifyUsers = users;
         return this;
     }
 

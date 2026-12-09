@@ -11,6 +11,9 @@ import com.szh.monitor.form.MsgForm;
 import com.szh.monitor.service.ExecutorService;
 import com.szh.monitor.service.SqlDataSourceService;
 import com.szh.monitor.service.SqlExecuteLogService;
+import com.szh.monitor.entity.SqlFileNotify;
+import com.szh.monitor.service.SqlFileNotifyService;
+import com.szh.monitor.util.NotifyUsers;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +31,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
@@ -56,6 +60,9 @@ public class SqlExecutorService implements ExecutorService {
 
     @Autowired
     private SqlDataSourceService sqlDataSourceService;
+
+    @Autowired
+    private SqlFileNotifyService sqlFileNotifyService;
 
     public void executeSqlFiles(String environmentName, String jdbcTemplateName, List<String> failSQLFiles) {
         File directory = null;
@@ -113,7 +120,8 @@ public class SqlExecutorService implements ExecutorService {
                 List<Map<String, Object>> results = jdbcTemplate.queryForList(sql);
                 if (!results.isEmpty()) {
                     logger.debug("文件：{} 查询结果：{}", sqlFile.getName(), objectMapper.writeValueAsString(results));
-                    sendDispatchService.sendMsg(MsgForm.builder(MsgType.ERROR, getTitle(), environmentName).webhook(webhook), (StringBuilder appendMsg) -> {
+                    sendDispatchService.sendMsg(MsgForm.builder(MsgType.ERROR, getTitle(), environmentName).webhook(webhook)
+                            .notifyUsers(findNotifyUsers(Collections.singletonList(sqlFile.getName()))), (StringBuilder appendMsg) -> {
                         appendMsg.append("文件: ").append(sqlFile.getName()).append("\n\n");
 
                         // 添加表头
@@ -208,9 +216,7 @@ public class SqlExecutorService implements ExecutorService {
                 //错误计数
                 int failedCount = executeJDBCContext.addFailedCount(environmentName, e.getFailSQLFiles());
                 if (failedCount > 0 && failedCount % 8 == 0) {
-                    sendDispatchService.sendMsg(MsgForm.builder(MsgType.ERROR, "数据脚本执行异常", environmentName).webhook(webhook), (StringBuilder appendMsg) -> {
-                        appendMsg.append(MessageFormat.format("执行失败{0}次 请检查网络环境", failedCount));
-                    });
+                    sendExecutionFailure(environmentName, webhook, failedCount, e.getFailSQLFiles());
                 }
                 logger.error(MessageFormat.format("当前环境：{0} SQL任务执行失败 累计失败次数{1}", environmentName, failedCount), e);
             } catch (Exception e) {
@@ -279,10 +285,7 @@ public class SqlExecutorService implements ExecutorService {
         } catch (SQLExecutorFailException e) {
             int failedCount = executeJDBCContext.addFailedCount(environmentName, e.getFailSQLFiles());
             if (failedCount > 0 && failedCount % 8 == 0) {
-                String webhook = dataSource.getWebhook();
-                sendDispatchService.sendMsg(MsgForm.builder(MsgType.ERROR, "数据脚本执行异常", environmentName).webhook(webhook), (StringBuilder appendMsg) -> {
-                    appendMsg.append(MessageFormat.format("执行失败{0}次 请检查网络环境", failedCount));
-                });
+                sendExecutionFailure(environmentName, dataSource.getWebhook(), failedCount, e.getFailSQLFiles());
             }
             logger.error(MessageFormat.format("当前环境：{0} SQL任务执行失败 累计失败次数{1}", environmentName, failedCount), e);
         } catch (Exception e) {
@@ -291,6 +294,24 @@ public class SqlExecutorService implements ExecutorService {
                 appendMsg.append("数据脚本执行不可预见异常 请检查环境");
             });
         }
+    }
+
+    private void sendExecutionFailure(String environmentName, String webhook, int failedCount, List<String> fileNames) {
+        sendDispatchService.sendMsg(MsgForm.builder(MsgType.ERROR, "数据脚本执行异常", environmentName)
+                .webhook(webhook).notifyUsers(findNotifyUsers(fileNames)), content -> {
+            content.append("失败文件：").append(String.join("、", fileNames)).append('\n');
+            content.append("累计失败 ").append(failedCount).append(" 次，具体原因请查看 SQL 执行日志。");
+        });
+    }
+
+    private List<String> findNotifyUsers(List<String> fileNames) {
+        return fileNames.stream()
+                .map(sqlFileNotifyService::getByFileName)
+                .filter(config -> config != null)
+                .map(SqlFileNotify::getNotifyUsers)
+                .flatMap(users -> NotifyUsers.parse(users).stream())
+                .distinct()
+                .collect(Collectors.toList());
     }
 
     @Override

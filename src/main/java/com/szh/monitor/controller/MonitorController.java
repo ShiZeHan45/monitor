@@ -18,7 +18,9 @@ import com.szh.monitor.mapper.MsgSendLogMapper;
 import com.szh.monitor.mapper.SqlDataSourceMapper;
 import com.szh.monitor.mapper.SqlExecuteLogMapper;
 import com.szh.monitor.mapper.SqlExecuteRuleMapper;
+import com.szh.monitor.entity.SqlFileNotify;
 import com.szh.monitor.service.GrafanaMonitorRuleService;
+import com.szh.monitor.service.SqlFileNotifyService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +33,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDate;
@@ -68,6 +72,9 @@ public class MonitorController {
 
     @Autowired
     private GrafanaMonitorRuleService grafanaMonitorRuleService;
+
+    @Autowired
+    private SqlFileNotifyService sqlFileNotifyService;
 
     @GetMapping("/stats/today")
     public ResponseEntity<Map<String, Object>> getTodayStats() {
@@ -208,7 +215,9 @@ public class MonitorController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) String date,
-            @RequestParam(required = false) String environment) {
+            @RequestParam(required = false) String environment,
+            @RequestParam(required = false) String notifyType,
+            @RequestParam(required = false) String notifyUser) {
 
         Page<MsgSendLog> pageRequest = new Page<>(page, size);
         LambdaQueryWrapper<MsgSendLog> query = new LambdaQueryWrapper<>();
@@ -221,7 +230,22 @@ public class MonitorController {
             query.eq(MsgSendLog::getEnvironmentName, environment);
         }
 
-        query.orderByDesc(MsgSendLog::getCreateTime);
+        //通知类型筛选（SQL=SQL异常 LOG=日志异常）
+        if (notifyType != null && !notifyType.isEmpty()) {
+            query.eq(MsgSendLog::getNotifyType, notifyType);
+        }
+
+        //按完整账号或手机号匹配，避免把相似的成员账号混在一起。
+        if (notifyUser != null && !notifyUser.trim().isEmpty()) {
+            String user = notifyUser.trim();
+            if (user.contains(",")) {
+                query.apply("1 = 0");
+            } else {
+                query.apply("instr(',' || notify_users || ',', {0}) > 0", "," + user + ",");
+            }
+        }
+
+        query.orderByDesc(MsgSendLog::getCreateTime, MsgSendLog::getId);
         IPage<MsgSendLog> result = msgSendLogMapper.selectPage(pageRequest, query);
 
         return ResponseEntity.ok(result);
@@ -390,6 +414,51 @@ public class MonitorController {
         result.put("message", "复制完成：新增 " + insertCount + " 条，跳过重复 " + skipCount + " 条");
         result.put("insertCount", insertCount);
         result.put("skipCount", skipCount);
+        return ResponseEntity.ok(result);
+    }
+
+    @GetMapping("/sql-files/notify")
+    public ResponseEntity<List<SqlFileNotify>> getSqlFileNotifyList() {
+        return ResponseEntity.ok(sqlFileNotifyService.listAll());
+    }
+
+    @PutMapping("/sql-files/{filename}/notify")
+    @OperationLog(module = "SQL文件", operationType = "EDIT", description = "配置SQL文件通知人员")
+    public ResponseEntity<Map<String, Object>> saveSqlFileNotify(@PathVariable String filename,
+                                                                @RequestBody Map<String, Object> body) {
+        Map<String, Object> result = new HashMap<>();
+        result.put("success", false);
+        if (!filename.endsWith(".sql") || filename.contains("/") || filename.contains("\\")) {
+            result.put("message", "只支持SQL文件");
+            return ResponseEntity.badRequest().body(result);
+        }
+        Object notifyUsers = body.get("notifyUsers");
+        if (!(notifyUsers instanceof String)) {
+            result.put("message", "请提供通知人员文本，清空时传空字符串");
+            return ResponseEntity.badRequest().body(result);
+        }
+        try {
+            String sqlDir = sqlConfig.getSqlAbsoluteDir();
+            Path directory = sqlDir != null && !sqlDir.isEmpty()
+                    ? Paths.get(sqlDir) : sqlConfig.getSqlDir().getFile().toPath();
+            if (!Files.isRegularFile(directory.resolve(filename), LinkOption.NOFOLLOW_LINKS)) {
+                result.put("message", "SQL文件不存在");
+                return ResponseEntity.status(404).body(result);
+            }
+            sqlFileNotifyService.saveNotify(filename, (String) notifyUsers);
+        } catch (InvalidPathException e) {
+            result.put("message", "SQL文件名无效");
+            return ResponseEntity.badRequest().body(result);
+        } catch (IllegalArgumentException e) {
+            result.put("message", e.getMessage());
+            return ResponseEntity.badRequest().body(result);
+        } catch (IOException e) {
+            logger.error("获取SQL目录失败", e);
+            result.put("message", "获取SQL目录失败");
+            return ResponseEntity.internalServerError().body(result);
+        }
+        result.put("success", true);
+        result.put("message", "通知人员配置已保存");
         return ResponseEntity.ok(result);
     }
 

@@ -10,6 +10,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.jdbc.DataSourceBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.Primary;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -33,6 +34,7 @@ public class SQLiteDataSourceConfig {
     }
 
     @Bean(name = "sqliteSqlSessionFactory")
+    @DependsOn("dataSourceInitializer")
     public SqlSessionFactory sqliteSqlSessionFactory(@Qualifier("sqliteDataSource") DataSource dataSource,
                                                      MybatisPlusInterceptor mybatisPlusInterceptor) throws Exception {
         MybatisSqlSessionFactoryBean bean = new MybatisSqlSessionFactoryBean();
@@ -56,7 +58,10 @@ public class SQLiteDataSourceConfig {
         initializer.setDataSource(dataSource);
         ResourceDatabasePopulator populator = new ResourceDatabasePopulator();
         populator.addScript(new ClassPathResource("db/schema.sql"));
-        initializer.setDatabasePopulator(populator);
+        initializer.setDatabasePopulator(connection -> {
+            populator.populate(connection);
+            SqliteSchemaMigration.migrate(connection);
+        });
         return initializer;
     }
 

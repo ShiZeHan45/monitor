@@ -27,4 +27,10 @@ public class MsgSendLog {
 
     private Boolean sendStatus;
 
+    //通知类型：SQL=SQL异常 LOG=日志异常
+    private String notifyType;
+
+    //本次推送@的通知人员（逗号分隔）
+    private String notifyUsers;
+
 }
