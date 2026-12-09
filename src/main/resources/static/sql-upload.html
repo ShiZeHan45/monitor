@@ -57,54 +57,48 @@
                 <p class="text-gray-500 mt-1">分类管理检查脚本和排查脚本，在编辑窗口内一起保存 SQL 内容和预警配置</p>
             </div>
 
-            <div class="space-y-6">
-                <div class="bg-white rounded-xl shadow-sm p-6">
-                    <h3 class="text-lg font-semibold text-gray-800 mb-6 flex items-center">
-                        <i class="fa fa-upload mr-2"></i>上传SQL文件
+            <div class="bg-white rounded-xl shadow-sm p-6">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="text-lg font-semibold text-gray-800 flex items-center">
+                        <i class="fa fa-folder-open mr-2"></i>已上传文件列表
                     </h3>
-                    
-                    <div class="mb-4 flex flex-wrap items-center gap-3">
-                        <label for="uploadRole" class="text-sm font-medium text-gray-700">上传类别</label>
-                        <select id="uploadRole" class="border border-gray-300 rounded-lg px-3 py-2 text-sm">
-                            <option value="CHECK">异常数据检查脚本</option>
-                            <option value="DIAGNOSTIC">排查脚本</option>
-                        </select>
-                    </div>
-                    <div class="border-2 border-dashed border-gray-300 rounded-lg p-5 text-center hover:border-blue-500 transition-colors cursor-pointer" id="dropZone">
-                        <i class="fa fa-file-text-o text-5xl text-gray-400 mb-4"></i>
-                        <p class="text-gray-600 mb-2">点击或拖拽SQL文件到此处上传</p>
-                        <p class="text-sm text-gray-400">支持 .sql 文件格式</p>
-                        <input type="file" id="fileInput" accept=".sql" class="hidden">
-                    </div>
-
-                    <div id="uploadProgress" class="mt-4 hidden">
-                        <div class="flex items-center justify-between mb-2">
-                            <span id="uploadFileName" class="text-sm text-gray-600"></span>
-                            <span id="uploadPercent" class="text-sm text-gray-600">0%</span>
-                        </div>
-                        <div class="w-full bg-gray-200 rounded-full h-2">
-                            <div id="progressBar" class="bg-blue-600 h-2 rounded-full transition-all"></div>
-                        </div>
-                    </div>
-
-                    <div id="uploadResult" class="mt-4 p-3 rounded-lg hidden">
-                        <p class="text-sm flex items-center" id="resultText"></p>
-                    </div>
+                    <span id="fileCount" class="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm font-medium"></span>
                 </div>
-
-                <div class="bg-white rounded-xl shadow-sm p-6">
-                    <div class="flex items-center justify-between mb-6">
-                        <h3 class="text-lg font-semibold text-gray-800 flex items-center">
-                            <i class="fa fa-folder-open mr-2"></i>已上传文件列表
-                        </h3>
-                        <span id="fileCount" class="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm font-medium"></span>
-                    </div>
-                    
-                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4" id="fileList">
-                        <div class="flex items-center justify-center text-gray-500 py-8">
-                            <i class="fa fa-spinner fa-spin mr-2"></i>加载中...
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4" id="fileList">
+                    <section data-script-role="CHECK" class="border border-gray-200 rounded-xl min-w-0">
+                        <div class="px-4 py-3 border-b border-gray-100">
+                            <h4 class="font-semibold text-gray-800">异常数据检查脚本 <span data-file-count class="text-sm font-normal text-blue-700"></span></h4>
+                            <p class="text-xs text-gray-500 mt-1">可用于 SQL 执行规则；预警人员和排查脚本在编辑中设置。</p>
                         </div>
-                    </div>
+                        <div data-drop-zone class="mx-3 mt-3 flex flex-wrap items-center gap-3 border border-dashed border-blue-200 rounded-lg p-3">
+                            <button type="button" data-upload-trigger class="px-3 py-2 rounded-lg bg-blue-600 text-white text-sm hover:bg-blue-700 disabled:opacity-50">
+                                <i class="fa fa-upload mr-1" aria-hidden="true"></i>上传检查脚本
+                            </button>
+                            <input type="file" data-upload-input accept=".sql" hidden>
+                            <span class="text-xs text-gray-500">或拖入 .sql 文件</span>
+                            <p data-upload-status role="status" class="w-full text-sm break-all" hidden></p>
+                        </div>
+                        <div data-file-rows class="space-y-2 p-3 max-h-[60vh] overflow-y-auto">
+                            <p class="text-sm text-gray-500 px-2 py-4">加载中…</p>
+                        </div>
+                    </section>
+                    <section data-script-role="DIAGNOSTIC" class="border border-gray-200 rounded-xl min-w-0">
+                        <div class="px-4 py-3 border-b border-gray-100">
+                            <h4 class="font-semibold text-gray-800">排查脚本 <span data-file-count class="text-sm font-normal text-blue-700"></span></h4>
+                            <p class="text-xs text-gray-500 mt-1">供检查脚本关联，预警后可通过内网链接查看。</p>
+                        </div>
+                        <div data-drop-zone class="mx-3 mt-3 flex flex-wrap items-center gap-3 border border-dashed border-blue-200 rounded-lg p-3">
+                            <button type="button" data-upload-trigger class="px-3 py-2 rounded-lg bg-blue-600 text-white text-sm hover:bg-blue-700 disabled:opacity-50">
+                                <i class="fa fa-upload mr-1" aria-hidden="true"></i>上传排查脚本
+                            </button>
+                            <input type="file" data-upload-input accept=".sql" hidden>
+                            <span class="text-xs text-gray-500">或拖入 .sql 文件</span>
+                            <p data-upload-status role="status" class="w-full text-sm break-all" hidden></p>
+                        </div>
+                        <div data-file-rows class="space-y-2 p-3 max-h-[60vh] overflow-y-auto">
+                            <p class="text-sm text-gray-500 px-2 py-4">加载中…</p>
+                        </div>
+                    </section>
                 </div>
             </div>
         </div>
@@ -254,40 +248,41 @@
                 : value + '（旧账号）';
         }
 
+        let fileListRequest = 0;
+
         async function loadFiles() {
+            const requestId = ++fileListRequest;
+            const container = document.getElementById('fileList');
+            const sections = container.querySelectorAll('[data-script-role]');
+            const countElement = document.getElementById('fileCount');
             try {
                 const response = await fetch('/api/sql-files/catalog', {cache: 'no-store'});
                 if (!response.ok) throw new Error(response.status);
                 const files = await response.json();
                 const [notifyMap, recipients] = await Promise.all([loadNotifyConfigs(), loadRecipients()]);
+                if (requestId !== fileListRequest) return;
                 const canConfigure = notifyMap !== null && recipients !== null;
                 const byId = new Map((recipients || []).map(person => [String(person.id), person]));
                 const byMobile = new Map((recipients || []).map(person => [person.mobile, person]));
 
-                const container = document.getElementById('fileList');
-                const countElement = document.getElementById('fileCount');
-
                 countElement.textContent = `共 ${files.length} 个文件`;
 
-                const groups = [
-                    {role: 'CHECK', title: '异常数据检查脚本', description: '可用于 SQL 执行规则；预警人员和排查脚本在编辑中设置。'},
-                    {role: 'DIAGNOSTIC', title: '排查脚本', description: '供检查脚本关联，预警后可通过内网链接查看。'}
-                ];
-                container.innerHTML = groups.map(group => {
+                sections.forEach(section => {
                     const entries = files.map((entry, index) => ({entry, index}))
-                        .filter(({entry}) => entry.role === group.role);
-                    const rows = entries.map(({entry, index}) => {
-                    const file = entry.fileName;
-                    const config = notifyMap?.get(file);
-                    const users = [...new Set([
-                        ...tokens(config?.recipientIds).map(id => byId.get(id)?.name).filter(Boolean),
-                        ...tokens(config?.notifyUsers).map(mobile => byMobile.get(mobile)?.name || legacyLabel(mobile))
-                    ])].join('、');
-                    const diagnosticCount = config?.diagnosticFiles?.length || 0;
-                    const usersBadge = users
-                        ? `<span class="px-2 py-0.5 text-xs font-medium rounded-full bg-blue-50 text-blue-700 ml-2 truncate" title="SQL异常推送@：${escapeHtml(users)}">@${escapeHtml(users)}</span>`
-                        : '';
-                    return `
+                        .filter(({entry}) => entry.role === section.dataset.scriptRole);
+                    section.querySelector('[data-file-count]').textContent = `${entries.length} 份`;
+                    section.querySelector('[data-file-rows]').innerHTML = entries.map(({entry, index}) => {
+                        const file = entry.fileName;
+                        const config = notifyMap?.get(file);
+                        const users = [...new Set([
+                            ...tokens(config?.recipientIds).map(id => byId.get(id)?.name).filter(Boolean),
+                            ...tokens(config?.notifyUsers).map(mobile => byMobile.get(mobile)?.name || legacyLabel(mobile))
+                        ])].join('、');
+                        const diagnosticCount = config?.diagnosticFiles?.length || 0;
+                        const usersBadge = users
+                            ? `<span class="px-2 py-0.5 text-xs font-medium rounded-full bg-blue-50 text-blue-700 ml-2 truncate" title="SQL异常推送@：${escapeHtml(users)}">@${escapeHtml(users)}</span>`
+                            : '';
+                        return `
                         <div data-file-index="${index}" class="flex items-center justify-between gap-3 p-3 bg-gray-50 rounded-lg">
                             <div class="min-w-0">
                                 <div class="text-sm text-gray-800 break-all">
@@ -312,15 +307,7 @@
                         </div>
                     `;
                     }).join('') || '<p class="text-sm text-gray-500 px-2 py-4">暂无此类文件</p>';
-                    return `
-                        <section class="border border-gray-200 rounded-xl min-w-0">
-                            <div class="px-4 py-3 border-b border-gray-100">
-                                <h4 class="font-semibold text-gray-800">${group.title} <span class="text-sm font-normal text-blue-700">${entries.length} 份</span></h4>
-                                <p class="text-xs text-gray-500 mt-1">${group.description}</p>
-                            </div>
-                            <div class="space-y-2 p-3 max-h-[60vh] overflow-y-auto">${rows}</div>
-                        </section>`;
-                }).join('');
+                });
                 const actions = {
                     debug: entry => debugFile(entry.fileName),
                     edit: entry => editFile(entry, notifyMap?.get(entry.fileName), files, recipients, byMobile),
@@ -331,9 +318,13 @@
                     button.addEventListener('click', () => actions[button.dataset.action](file));
                 });
             } catch (error) {
+                if (requestId !== fileListRequest) return;
                 console.error('获取文件列表失败:', error);
-                document.getElementById('fileList').innerHTML = '<div class="text-center text-gray-500 py-8">加载失败</div>';
-                document.getElementById('fileCount').textContent = '';
+                sections.forEach(section => {
+                    section.querySelector('[data-file-count]').textContent = '';
+                    section.querySelector('[data-file-rows]').innerHTML = '<p class="text-sm text-red-600 px-2 py-4">文件列表加载失败，请刷新页面重试。</p>';
+                });
+                countElement.textContent = '';
             }
         }
 
@@ -546,94 +537,71 @@
             document.getElementById('debugResult').classList.add('hidden');
         }
 
-        const dropZone = document.getElementById('dropZone');
-        const fileInput = document.getElementById('fileInput');
+        function initSectionUpload(section) {
+            const role = section.dataset.scriptRole;
+            const zone = section.querySelector('[data-drop-zone]');
+            const button = section.querySelector('[data-upload-trigger]');
+            const input = section.querySelector('[data-upload-input]');
+            const status = section.querySelector('[data-upload-status]');
 
-        dropZone.addEventListener('click', () => {
-            fileInput.click();
-        });
-
-        dropZone.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            dropZone.classList.add('border-blue-500', 'bg-blue-50');
-        });
-
-        dropZone.addEventListener('dragleave', () => {
-            dropZone.classList.remove('border-blue-500', 'bg-blue-50');
-        });
-
-        dropZone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            dropZone.classList.remove('border-blue-500', 'bg-blue-50');
-            const files = e.dataTransfer.files;
-            if (files.length > 0) {
-                handleFile(files[0]);
-            }
-        });
-
-        fileInput.addEventListener('change', (e) => {
-            if (e.target.files.length > 0) {
-                handleFile(e.target.files[0]);
-            }
-        });
-
-        async function handleFile(file) {
-            if (!file.name.endsWith('.sql')) {
-                showResult('error', '请选择SQL文件');
-                return;
+            function setStatus(type, message) {
+                status.hidden = false;
+                status.textContent = message;
+                status.classList.toggle('text-green-700', type === 'success');
+                status.classList.toggle('text-red-700', type === 'error');
+                status.classList.toggle('text-gray-600', type === 'loading');
             }
 
-            document.getElementById('uploadProgress').classList.remove('hidden');
-            document.getElementById('uploadResult').classList.add('hidden');
-            document.getElementById('uploadFileName').textContent = file.name;
-            document.getElementById('uploadPercent').textContent = '0%';
-            document.getElementById('progressBar').style.width = '0%';
+            async function upload(file) {
+                if (button.disabled) return;
+                if (!file.name.endsWith('.sql')) {
+                    setStatus('error', '请选择 .sql 文件');
+                    return;
+                }
 
-            const formData = new FormData();
-            formData.append('file', file);
-            formData.append('role', document.getElementById('uploadRole').value);
-
-            try {
-                const response = await fetch('/api/sql-files/upload', {
-                    method: 'POST',
-                    body: formData
-                });
-                
-                const result = await response.json();
-                if (!response.ok) throw new Error(result.message || 'HTTP ' + response.status);
-                
-                document.getElementById('uploadPercent').textContent = '100%';
-                document.getElementById('progressBar').style.width = '100%';
-                
-                setTimeout(() => {
-                    if (result && result.success) {
-                        const filename = result.filename || '未知文件';
-                        showResult('success', `上传成功: ${filename}`);
-                        loadFiles();
-                    } else {
-                        showResult('error', result ? result.message : '上传失败，服务器返回异常');
+                button.disabled = true;
+                setStatus('loading', '正在上传：' + file.name);
+                try {
+                    const body = new FormData();
+                    body.append('file', file);
+                    body.append('role', role);
+                    const response = await fetch('/api/sql-files/upload', {method: 'POST', body});
+                    const result = await response.json().catch(() => ({}));
+                    if (!response.ok || !result.success) {
+                        throw new Error(result.message || '服务器返回 HTTP ' + response.status);
                     }
-                }, 500);
-            } catch (error) {
-                console.error('上传失败:', error);
-                showResult('error', '上传失败: ' + error.message);
+                    setStatus('success', '上传成功：' + (result.filename || file.name));
+                    await loadFiles();
+                } catch (error) {
+                    setStatus('error', '上传失败：' + error.message);
+                } finally {
+                    button.disabled = false;
+                }
             }
-        }
 
-        function showResult(type, message) {
-            const resultDiv = document.getElementById('uploadResult');
-            const resultText = document.getElementById('resultText');
-            
-            resultDiv.classList.remove('hidden');
-            resultDiv.className = `mt-4 p-3 rounded-lg ${type === 'success' ? 'bg-green-100' : 'bg-red-100'}`;
-            resultText.className = `text-sm flex items-center ${type === 'success' ? 'text-green-700' : 'text-red-700'}`;
-            resultText.innerHTML = type === 'success' 
-                ? `<i class="fa fa-check-circle mr-2"></i>${escapeHtml(message)}`
-                : `<i class="fa fa-times-circle mr-2"></i>${escapeHtml(message)}`;
-            
-            setTimeout(() => {
-                resultDiv.classList.add('hidden');
-            }, 3000);
+            button.addEventListener('click', () => input.click());
+            input.addEventListener('change', () => {
+                const file = input.files[0];
+                input.value = '';
+                if (file) upload(file);
+            });
+            zone.addEventListener('dragover', event => {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = button.disabled ? 'none' : 'copy';
+                if (!button.disabled) zone.classList.add('bg-blue-50');
+            });
+            zone.addEventListener('dragleave', () => zone.classList.remove('bg-blue-50'));
+            zone.addEventListener('drop', event => {
+                event.preventDefault();
+                zone.classList.remove('bg-blue-50');
+                if (button.disabled) return;
+                const files = event.dataTransfer.files;
+                if (files.length > 1) {
+                    setStatus('error', '请一次拖入一个 .sql 文件');
+                } else if (files.length === 1) {
+                    upload(files[0]);
+                }
+            });
         }
 
         async function deleteFile(filename) {
@@ -783,6 +751,7 @@
             }
         }
 
+        document.querySelectorAll('#fileList [data-script-role]').forEach(initSectionUpload);
         loadFiles();
     </script>
 </body>
